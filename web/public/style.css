@@ -72,7 +72,8 @@ input::placeholder { color: var(--soft); opacity: 1; }
 #result, #guess { border-top: 1px solid var(--line); margin-top: 1.1rem; padding-top: 1.1rem; }
 #note, #agree, #live { margin: 0 0 .75rem; color: var(--soft); font-size: .95rem; }
 :is(#note, #agree):empty { display: none; }
-#agree { color: var(--yellow); }
+#agree, .wrong #note { color: var(--yellow); }
+.wrong #note { font-size: 1.1rem; font-weight: 600; }
 #scores { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .7rem; }
 #scores li { display: grid; grid-template-columns: 1fr auto; gap: .15rem 1rem; }
 #scores span { overflow-wrap: anywhere; }

@@ -27,3 +27,48 @@ a shirt, a dress, a suit, a jacket, jeans, a hat, a helmet, a shoe, a boot, a so
 a guitar, a piano, a violin, a drum, a trumpet, a saxophone, a football, a basketball, a tennis ball, a golf ball, a tennis racket, a skateboard, a surfboard, skis,
 a hammer, a screwdriver, a drill, a saw, a ladder, a rope, a bucket, a broom, a toy, a teddy bear, a doll, a balloon, a kite, a gift, a flag, a fountain, a statue, a tent
 `.split(",").map((thing) => thing.trim());
+
+// Broad words and what counts as one, so "an animal" is right for a photo of a cat.
+const groups = {
+  "big cat": "lion, tiger, leopard, cheetah, lynx",
+  dog: "puppy",
+  fish: "goldfish, betta fish, stingray, shark",
+  "sea creature": "fish, goldfish, betta fish, stingray, shark, seal, dolphin, whale, octopus, jellyfish, crab, lobster, shrimp, starfish, coral reef",
+  bird: "parrot, owl, eagle, duck, goose, swan, chicken, turkey, peacock, penguin, flamingo, ostrich, pigeon, hummingbird",
+  insect: "butterfly, bee, ant, beetle, ladybug, dragonfly, grasshopper",
+  lizard: "iguana, chameleon",
+  reptile: "lizard, iguana, chameleon, snake, crocodile, turtle, dinosaur",
+  mammal: "cat, dog, puppy, horse, cow, sheep, goat, pig, donkey, camel, llama, deer, elephant, giraffe, zebra, lion, tiger, leopard, cheetah, lynx, bear, polar bear, panda, wolf, fox, rabbit, squirrel, hamster, mouse, hedgehog, raccoon, skunk, beaver, otter, bat, kangaroo, koala, sloth, hippopotamus, rhinoceros, seal, dolphin, whale",
+  pet: "cat, dog, puppy, rabbit, hamster, mouse, fish, goldfish, betta fish, bird, parrot, turtle, lizard",
+  person: "group of people", people: "person, group of people", man: "person", woman: "person", boy: "person", girl: "person", child: "person", human: "person, group of people",
+  flower: "rose, sunflower, daisy", tree: "palm tree",
+  plant: "flower, rose, sunflower, daisy, tree, palm tree, leaf, grass, cactus, potted plant",
+  fruit: "apple, banana, orange, lemon, strawberry, grapes, pineapple, watermelon, coconut, mango, pomegranate, avocado, tomato",
+  vegetable: "tomato, potato, carrot, broccoli, cauliflower, corn, cucumber, pepper, onion, pumpkin, cabbage",
+  drink: "cup of coffee, cup of tea, glass of wine, beer, bottle of water, juice", coffee: "cup of coffee", tea: "cup of tea",
+  dessert: "cake, cookie, doughnut, ice cream, chocolate",
+  car: "sports car, taxi", truck: "fire engine", boat: "sailing boat, ship, canoe", ship: "boat, sailing boat",
+  vehicle: "car, sports car, truck, bus, van, taxi, motorcycle, bicycle, scooter, train, airplane, helicopter, rocket, boat, sailing boat, ship, canoe, tractor, ambulance, fire engine",
+  building: "house, castle, church, mosque, temple, skyscraper, tower, lighthouse, barn, greenhouse, stadium, shop",
+  mountain: "volcano",
+  landscape: "beach, mountain, volcano, desert, forest, lake, river, waterfall, sea, sky, clouds, sunset, snow, field, garden, road",
+  room: "kitchen, bedroom, bathroom, living room, office, classroom, library, restaurant",
+  furniture: "chair, sofa, table, bed, bookshelf, lamp", clock: "wristwatch", watch: "wristwatch",
+  computer: "laptop, computer keyboard, computer mouse", keyboard: "computer keyboard", phone: "mobile phone", bag: "backpack, handbag, suitcase",
+  electronics: "laptop, computer keyboard, computer mouse, mobile phone, television, camera, headphones, loudspeaker, remote control, printer",
+  clothing: "shirt, dress, suit, jacket, jeans, hat, helmet, shoe, boot, sock, glove",
+  "musical instrument": "guitar, piano, violin, drum, trumpet, saxophone", instrument: "guitar, piano, violin, drum, trumpet, saxophone",
+  ball: "football, basketball, tennis ball, golf ball", tool: "hammer, screwdriver, drill, saw, ladder, scissors, knife",
+};
+groups.animal = [groups.mammal, groups.bird, groups.insect, groups.reptile, groups["sea creature"], "bird, frog, spider, scorpion, worm, snail"].join(", ");
+groups.food = [groups.fruit, groups.vegetable, groups.dessert, "bread, sandwich, hamburger, hot dog, pizza, pasta, rice, soup, salad, sushi, curry, meat, cheese, egg, pretzel, bagel"].join(", ");
+groups.nature = [groups.landscape, groups.plant].join(", ");
+export const GROUPS = Object.fromEntries(Object.entries(groups).map(([name, list]) => [name, new Set(list.split(", "))]));
+
+// Other names for things on the list.
+export const SAME = {
+  kitten: "cat", kitty: "cat", "house cat": "cat", hare: "rabbit", bunny: "rabbit", hen: "chicken", rooster: "chicken", alligator: "crocodile", tortoise: "turtle", ladybird: "ladybug",
+  yacht: "sailing boat", sailboat: "sailing boat", plane: "airplane", aeroplane: "airplane", bike: "bicycle", motorbike: "motorcycle", "fire truck": "fire engine",
+  tv: "television", cellphone: "mobile phone", smartphone: "mobile phone", couch: "sofa", burger: "hamburger", espresso: "cup of coffee", "soccer ball": "football",
+  hippo: "hippopotamus", rhino: "rhinoceros", ocean: "sea", trainers: "shoe", sneaker: "shoe", fridge: "refrigerator", watch: "wristwatch", bull: "cow", ram: "sheep", hog: "pig", mug: "cup", donut: "doughnut",
+};

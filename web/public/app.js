@@ -1,6 +1,6 @@
 // The dashboard: photo, labels, results, spotlight, camera and totals.
 import { makeCard } from "./card.js";
-import { OTHER, percent, placeName, verdict } from "./maths.js";
+import { percent, placeName, verdict } from "./maths.js";
 import { lightsUp, shine } from "./spotlight.js";
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,7 @@ const SAMPLES = [
 
 let labels = [];
 let photo = null; // { key, blob, sent } while a photo is on stage
-let shown = null; // the results on screen
+let shown = null; // the answer on screen
 let ready = false; // the AI has been downloaded and started
 let keys = 0;
 let camera = null; // { stream } while the camera is on
@@ -58,7 +58,8 @@ function ask(job, input, onProgress, transfer = []) {
 }
 const problem = () => new Error("The AI couldn't run. Check your connection, or try a newer browser or a computer.");
 const describe = ({ stage, percent }) =>
-  stage === "download" ? `Downloading the AI… ${percent}%` : stage === "search" ? `Searching… ${percent}%` : "Looking…";
+  stage === "download" ? `Downloading the AI… ${percent}%` : stage === "search" ? `Searching… ${percent}%`
+    : stage === "words" ? `Learning everyday words… ${percent}%` : "Looking…";
 const photoInput = () => {
   const input = { key: photo.key, blob: photo.sent ? undefined : photo.blob };
   photo.sent = true;
@@ -103,18 +104,13 @@ function addLabels(text) {
   $("entry").value = "";
   labelsChanged();
 }
-function wanted() {
-  const all = [...labels];
-  if ($("other").checked && all.length < 20 && !all.includes(OTHER)) all.push(OTHER);
-  return labels.length && all.length >= 2 ? all : null;
-}
+const wanted = () => (labels.length ? [...labels] : null);
 $("entry").addEventListener("keydown", (e) => {
   if (e.isComposing) return;
   if (e.key === "Enter" && e.target.value.trim()) { e.preventDefault(); addLabels(e.target.value); }
   if (e.key === "Backspace" && !e.target.value && labels.length) { labels.pop(); labelsChanged(); }
 });
 $("entry").addEventListener("input", (e) => { if (e.target.value.includes(",")) addLabels(e.target.value); });
-$("other").onchange = labelsChanged;
 for (const [name, set] of Object.entries(PRESETS))
   $("presets").append(button(name, () => { labels = [...set]; labelsChanged(); }));
 
@@ -193,7 +189,7 @@ async function spot() {
   if (camera && !(await freeze())) return;
   const all = wanted();
   if (!photo) return void ($("error").textContent = "Choose a photo first.");
-  if (!all) return void ($("error").textContent = "Add at least 2 labels.");
+  if (!all) return void ($("error").textContent = "Type what you think it is first.");
 
   $("error").textContent = "";
   $("go").disabled = true;
@@ -202,7 +198,7 @@ async function spot() {
   try {
     const answer = await ask("score", { ...photoInput(), labels: all }, (p) => ($("go").textContent = describe(p)));
     if (!answer || photo?.key !== key) return;
-    if ($("guessFirst").checked) askForGuess(all, answer, key);
+    if ($("guessFirst").checked && all.length > 1) askForGuess(all, answer, key);
     else reveal(answer);
   } catch (error) {
     $("error").textContent = error.message;
@@ -231,24 +227,26 @@ function askForGuess(all, answer, key) {
 const bringIntoView = (node) =>
   node.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
-function reveal({ results, model_ms }, agree = "") {
+function reveal(answer, agree = "") {
   $("guess").hidden = true;
-  draw(results);
+  draw(answer);
   $("agree").textContent = agree;
   $("live").hidden = true;
   $("rate").hidden = true; // shown once the result is saved
   $("share").hidden = false;
   editing = true;
   bringIntoView($("result"));
-  save(results, model_ms); // the answer is already on screen, so don't wait for this
+  save(answer.results, answer.model_ms); // the answer is already on screen, so don't wait for this
 }
 
-function draw(results) {
-  shown = results;
-  const { headline, note, close } = verdict(results);
+const words = ({ results, check, asked, alone }) => verdict(results, check, asked, alone);
+function draw(answer) {
+  shown = answer;
+  const { results } = answer, { headline, note, close, wrong } = words(answer);
   if ($("answer").textContent !== headline) $("answer").textContent = headline;
   $("note").textContent = note;
   $("scores").classList.toggle("close", !!close);
+  $("result").classList.toggle("wrong", !!wrong);
   const rows = new Map([...$("scores").children].map((li) => [li.dataset.label, li]));
   $("scores").replaceChildren(...results.map(({ label, score }) => {
     let li = rows.get(label);
@@ -276,11 +274,11 @@ async function updateLive() {
   $("rate").hidden = true;
   $("agree").textContent = "";
   $("live").hidden = false;
-  $("live").textContent = all ? "Updated live. Press Spot it to save this version." : "Add at least 2 labels to see scores.";
+  $("live").textContent = all ? "Updated live. Press Spot it to save this version." : "Add a label to see scores.";
   if (!all) return;
   try {
     const answer = await ask("score", { ...photoInput(), labels: all });
-    if (answer && edit === edits && editing && photo?.key === key) draw(answer.results);
+    if (answer && edit === edits && editing && photo?.key === key) draw(answer);
   } catch (error) { $("error").textContent = error.message; }
 }
 
@@ -365,7 +363,7 @@ async function watch(mine) {
   while (camera === mine) {
     const all = wanted();
     if (!all || document.hidden || $("video").readyState < 2) {
-      if (!all) $("error").textContent = "Add at least 2 labels to see live scores.";
+      if (!all) $("error").textContent = "Type a label to see live scores.";
       await new Promise((r) => setTimeout(r, 300));
       continue;
     }
@@ -380,9 +378,10 @@ async function watch(mine) {
         smooth.set(label, value);
         return { label, score: value };
       });
-      for (const label of smooth.keys()) if (!all.includes(label)) smooth.delete(label);
+      const present = new Set(answer.results.map((r) => r.label));
+      for (const label of smooth.keys()) if (!present.has(label)) smooth.delete(label);
       const total = mixed.reduce((sum, r) => sum + r.score, 0);
-      draw(mixed.map((r) => ({ ...r, score: r.score / total })).sort((a, b) => b.score - a.score));
+      draw({ ...answer, results: mixed.map((r) => ({ ...r, score: r.score / total })).sort((a, b) => b.score - a.score) });
       $("agree").textContent = "";
       $("rate").hidden = $("share").hidden = true;
       $("live").hidden = false;
@@ -424,7 +423,7 @@ addEventListener("pagehide", stopCamera);
 
 /* ---------- Share ---------- */
 async function card() {
-  const blob = await makeCard($("photo"), verdict(shown).headline, shown);
+  const blob = await makeCard($("photo"), words(shown), shown.results);
   return new File([blob], "spot-it-result.png", { type: "image/png" });
 }
 $("saveCard").onclick = async () => {
@@ -436,7 +435,7 @@ $("saveCard").onclick = async () => {
 };
 $("shareCard").hidden = !navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] });
 $("shareCard").onclick = async () => {
-  try { await navigator.share({ files: [await card()], text: `${verdict(shown).headline}. Try it: ${location.origin}` }); }
+  try { await navigator.share({ files: [await card()], text: `${words(shown).headline}. Try it: ${location.origin}` }); }
   catch (error) { if (error.name !== "AbortError") $("error").textContent = "Sharing didn't work. Use Save as picture instead."; }
 };
 
