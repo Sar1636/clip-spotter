@@ -64,7 +64,7 @@
         <p id="hint">Type one guess and I'll check it, or add up to 20 to compare.</p>
         <div class="presets" id="presets"></div>
         <label class="check"><input type="checkbox" id="guessFirst"> Let me guess first</label>
-        <p id="privacy">The first time, your browser downloads the AI (about 160 MB), so use Wi-Fi if you can.</p>
+        <p id="privacy">The first time, your browser downloads the AI (about 90 MB), so use Wi-Fi if you can.</p>
       </form>
 
       <div id="guess" hidden>
@@ -95,9 +95,10 @@
     <h2>How it's going</h2>
     <dl>
       <div><dt>Photos checked</dt><dd id="total"></dd></div>
-      <div><dt>Rated correct</dt><dd id="accuracy"></dd></div>
+      <div><dt>Visitors agreed</dt><dd id="accuracy"></dd></div>
       <div><dt>Typical model time</dt><dd id="speed"></dd></div>
     </dl>
+    <p class="fine"><strong>Tested on over 750 photos it hadn't seen:</strong> it confirmed 83% of right guesses and accepted fewer than 1% of clearly wrong ones. When it says it's over 90% sure, it's right 98% of the time. The visitor numbers above come from the public and can't be checked.</p>
     <figure>
       <figcaption>Photos per day, last 14 days<span id="busiest"></span></figcaption>
       <div class="chart" id="chart" role="img"></div>

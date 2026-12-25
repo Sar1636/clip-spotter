@@ -1,0 +1,41 @@
+name: Evaluate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: eval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund && npm --prefix ../web ci --no-audit --no-fund
+      - run: pip install -q numpy
+      - name: Get the photos
+        run: |
+          mkdir -p data out
+          git clone -q --depth 1 https://github.com/EliSchwartz/imagenet-sample-images data/imagenet
+          curl -sSfL --retry 4 -o a.zip http://images.cocodataset.org/annotations/annotations_trainval2017.zip
+          unzip -q a.zip annotations/instances_val2017.json -d data
+          python3 prepare.py
+      - name: Use the whole site with the real models
+        run: |
+          (cd ../web && npx wrangler dev --port 8787 > /tmp/site.log 2>&1 &)
+          for i in $(seq 40); do curl -sf -o /dev/null http://localhost:8787 && break; sleep 2; done
+          node live.mjs http://localhost:8787 | tee out/live.txt
+      - run: node words.mjs
+      - run: node extract.mjs
+      - run: node spots.mjs 240
+      - run: node seen.mjs out | tee out/seen.txt
+      - run: node score.mjs out | tee out/score.txt
+      - run: python3 fit.py out | tee out/fit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evaluation
+          path: eval/out

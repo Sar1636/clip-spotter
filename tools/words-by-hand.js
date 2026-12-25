@@ -68,7 +68,7 @@ export const GROUPS = Object.fromEntries(Object.entries(groups).map(([name, list
 export const SAME = {
   kitty: "cat", "house cat": "cat", hare: "rabbit", bunny: "rabbit", hen: "chicken", rooster: "chicken", alligator: "crocodile", tortoise: "turtle", ladybird: "ladybug",
   yacht: "sailing boat", sailboat: "sailing boat", plane: "airplane", aeroplane: "airplane", bike: "bicycle", motorbike: "motorcycle", "fire truck": "fire engine",
-  tv: "television", cellphone: "mobile phone", smartphone: "mobile phone", couch: "sofa", burger: "hamburger", espresso: "cup of coffee", "soccer ball": "football",
+  tv: "television", cellphone: "mobile phone", "cell phone": "mobile phone", handphone: "mobile phone", smartphone: "mobile phone", couch: "sofa", burger: "hamburger", espresso: "cup of coffee", "soccer ball": "football",
   hippo: "hippopotamus", rhino: "rhinoceros", ocean: "sea", trainers: "shoe", sneaker: "shoe", fridge: "refrigerator", watch: "wristwatch", bull: "cow", ram: "sheep", hog: "pig", mug: "cup", donut: "doughnut",
 };
 
@@ -96,9 +96,9 @@ totem pole, monument, obelisk, bust, stained glass, mosaic, graffiti, mural, por
 
 // Never suggested: weapons, underwear and swimwear, and things that could hurt in the wrong place.
 export const OMIT = new Set(`assault rifle, rifle, revolver, guillotine, missile, projectile, cannon, holster, bikini, brassiere, maillot, tank suit, swimming trunks, swimming cap, diaper, nipple, bra, coffin, prison, band aid, bath towel, web site, menu, dugong, hog, wig, handgun, scabbard,
-maillot tank suit, sports ball, cell phone, crane bird, groom, scuba diver, baseball player, ballplayer, person, group of people`.split(/,\s*/).filter((n) => !["person", "group of people"].includes(n)));
+sunglass, maillot tank suit, sports ball, cell phone, crane bird, groom, scuba diver, baseball player, ballplayer, person, group of people`.split(/,\s*/).filter((n) => !["person", "group of people"].includes(n)));
 
 // Written without "a" or "an".
 export const UNCOUNTED = new Set(`noodles, french fries, crisps, nuts, peas, beans, oats, flour, sugar, milk, butter, honey, jam, bacon, ham, pork, toast, champagne, whiskey, spaghetti, seafood, yogurt, pudding, broth, porridge, popcorn, garlic, ginger, lettuce, spinach, celery, asparagus, okra, cassava, coconut milk, wheat, barley, fried chicken, roast chicken, fish and chips, stew, chili, lasagne, mashed potato, tofu, jollof rice, lemonade, lavender, cherry blossom, ivy, moss, bamboo, tree bark, seaweed, algae, sauce, candy, pastry,
 night sky, lightning, fog, rain, ice, sand, mud, smoke, fireworks, ruins, scaffolding, stairs, toilet paper, toothpaste, soap, shampoo, makeup, perfume, nail polish, thread, yarn, knitting, fabric, lace, tongs, chopsticks, binoculars, tape, glue, chalk, paint, shorts, trousers, leggings, pyjamas, high heels, trainers, flip-flops, football boots, ice skates, roller skates, goggles, glasses, kente cloth, bagpipes, sheet music, boxing gloves, pliers, wire, concrete, metal, wood, leather, paper, cardboard, plastic, foil, bubble wrap, marble, gold, silver, pills, dice, playing cards, building blocks, confetti, ribbon, origami, stained glass, graffiti, prayer beads, scales, incense, hand sanitiser,
-corn, broccoli, sunglasses, sunglass, skis, scissors, chainlink fence, guacamole, hay, ice cream, red wine, espresso, velvet, wool, jeans, carbonara, chocolate sauce, plate rack, hair drier, potpie, mashed potato, rapeseed, hot pot, consomme, dough, eggnog, tennis racket|, cornfield`.split(/,\s*/));
+corn, broccoli, sunglasses, skis, scissors, guacamole, hay, ice cream, red wine, espresso, wool, jeans, carbonara, chocolate sauce, mashed potato, rapeseed, consomme, dough, eggnog, rock climbing`.split(/,\s*/));

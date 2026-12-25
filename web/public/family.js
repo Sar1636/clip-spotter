@@ -19,7 +19,16 @@ export function meanings(label) {
   return [];
 }
 /** Which things are a kind of this label, and which are broader than it. */
+const looked = new Map();
 export function relatives(label) {
+  const key = bare(label);
+  if (!looked.has(key)) {
+    if (looked.size > 5000) looked.clear();
+    looked.set(key, findRelatives(label));
+  }
+  return looked.get(key);
+}
+function findRelatives(label) {
   const own = meanings(label), inside = new Set(), broader = new Set();
   if (own.length) {
     const up = own.reduce((seen, n) => climb(n, seen), new Set());

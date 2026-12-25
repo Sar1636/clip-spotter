@@ -5,62 +5,75 @@
 import {
   AutoImageProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage, env,
 } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
-import { dot } from "./maths.js";
+import { NEUTRAL, dot } from "./maths.js";
+import { THINGS } from "./words.js";
 
 // Get the model files through our own Worker (see modelFile in worker.js).
 env.allowLocalModels = false;
 env.remoteHost = self.location.origin + "/api/";
-env.remotePathTemplate = "model/";
+env.remotePathTemplate = "{model}/";
 
-const MODEL = "Xenova/clip-vit-base-patch32";
-const DOWNLOAD_BYTES = 153_600_000; // both halves, compressed to 8 bits
+const MODEL = "model"; // the folder under /api
 const SIZE = 224; // CLIP looks at 224 x 224 pixels
 
-let loading;
-export function load(report = () => {}) {
-  const loaded = {};
-  const options = {
-    dtype: "q8",
-    device: "wasm",
-    progress_callback: (p) => {
-      if (p.status !== "progress" || !p.file.endsWith(".onnx")) return;
-      loaded[p.file] = p.loaded;
-      const total = Object.values(loaded).reduce((a, b) => a + b, 0);
-      report({ stage: "download", percent: Math.min(99, Math.floor((total / DOWNLOAD_BYTES) * 100)) });
-    },
-  };
-  loading ??= Promise.all([
-    AutoTokenizer.from_pretrained(MODEL),
-    AutoImageProcessor.from_pretrained(MODEL),
-    CLIPTextModelWithProjection.from_pretrained(MODEL, options),
-    CLIPVisionModelWithProjection.from_pretrained(MODEL, options),
-  ]).catch((error) => { loading = undefined; throw error; }); // allow another try
-  return loading;
-}
+/** A progress reporter for a model with one big file of a known size. */
+const progress = (stage, bytes, report) => (p) => {
+  if (p.status === "progress" && p.file.endsWith(".onnx")) report({ stage, percent: Math.min(99, Math.floor((p.loaded / bytes) * 100)) });
+};
+const once = (start) => {
+  let kept;
+  return (report = () => {}) => (kept ??= start(report).catch((error) => { kept = undefined; throw error; })); // allow another try
+};
+
+/** The picture half, compressed to 8 bits (89 MB). Every visitor needs it. */
+export const loadEyes = once((report) => Promise.all([
+  AutoImageProcessor.from_pretrained(MODEL),
+  CLIPVisionModelWithProjection.from_pretrained(MODEL, { dtype: "q8", device: "wasm", progress_callback: progress("download", 89_100_000, report) }),
+]));
+/**
+ * The text half (73 MB), needed only for words that aren't in words.bin. The 8-bit version of this
+ * half is badly damaged (32% on ImageNet photos against 59%), so this is the 4-bit one.
+ */
+export const loadReader = once((report) => Promise.all([
+  AutoTokenizer.from_pretrained(MODEL),
+  CLIPTextModelWithProjection.from_pretrained(MODEL, { dtype: "q4f16", device: "wasm", progress_callback: progress("reader", 72_500_000, report) }),
+]));
 
 export const unit = (v) => {
   const length = Math.sqrt(dot(v, v));
   return Float32Array.from(v, (x) => x / length);
 };
+export const waysToSay = (phrase) => `This is a photo of ${phrase}.`;
 
 const texts = new Map();
-/** The 512 numbers for each phrase. Phrases are remembered. */
-export async function readTexts(phrases) {
-  const [tokenizer, , textModel] = await loading;
-  for (const phrase of phrases) {
-    if (texts.has(phrase)) continue;
-    const { text_embeds } = await textModel(tokenizer([`This is a photo of ${phrase}.`], { padding: true, truncation: true }));
+/** The 512 numbers for a phrase the word list doesn't have. */
+export async function readText(phrase, report) {
+  if (!texts.has(phrase)) {
+    const [tokenizer, textModel] = await loadReader(report);
+    const { text_embeds } = await textModel(tokenizer([waysToSay(phrase)], { padding: true, truncation: true }));
     if (texts.size > 500) texts.clear();
     texts.set(phrase, unit(text_embeds.data));
   }
-  return phrases.map((phrase) => texts.get(phrase));
+  return texts.get(phrase);
 }
+
+/** The numbers for the word list, worked out in advance with the uncompressed text half. */
+export const loadWords = once(async () => {
+  const [words, person] = await Promise.all(["words.bin", "person.bin"].map(async (file) => {
+    const answer = await fetch(new URL(file, import.meta.url));
+    if (!answer.ok) throw new Error(file);
+    return answer.arrayBuffer();
+  }));
+  const packed = new Int8Array(words), all = [];
+  for (let i = 0; i < packed.length; i += 512) all.push(unit(packed.subarray(i, i + 512)));
+  return { things: all.slice(0, THINGS.length), neutral: all.slice(THINGS.length, THINGS.length + NEUTRAL.length), person: new Float32Array(person) };
+});
 
 const canvas = new OffscreenCanvas(SIZE, SIZE);
 const pen = canvas.getContext("2d", { willReadFrequently: true });
 /** The 512 numbers for a rectangle of a picture. */
 export async function look(bitmap, [x, y, width, height = width]) {
-  const [, processor, , visionModel] = await loading;
+  const [processor, visionModel] = await loadEyes();
   pen.imageSmoothingQuality = "high";
   pen.drawImage(bitmap, x, y, width, height, 0, 0, SIZE, SIZE);
   const { data } = pen.getImageData(0, 0, SIZE, SIZE);

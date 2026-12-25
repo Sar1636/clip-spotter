@@ -1,175 +1,90 @@
-// The model. CLIP runs here, in the visitor's browser, on a background thread so the
-// page stays responsive. Photos and camera frames are never sent anywhere.
-//
-// CLIP has two halves: one turns a picture into a list of 512 numbers, the other does
-// the same for text. We keep those lists, so changing a label never reruns the photo.
-import {
-  AutoImageProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage, env,
-} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
-import { NEUTRAL, dot, findSpot, judge, sameThing, softmax, windowsFor } from "./maths.js";
-import { PERSON, THINGS } from "./things.js";
+// The model's side of the page. It runs on a background thread, so the page stays responsive.
+// Photos and camera frames are never sent anywhere.
+import { loadEyes, loadWords, look, middle, readText } from "./clip.js";
+import { relatives } from "./family.js";
+import { assess, dot, findSpot, windowsFor } from "./maths.js";
+import { chooseShape, cropFor, peaksOf } from "./shapes.js";
 
-// Get the model files through our own Worker (see modelFile in worker.js).
-env.allowLocalModels = false;
-env.remoteHost = self.location.origin + "/api/";
-env.remotePathTemplate = "model/";
+const like = (picture, words) => 100 * dot(picture, words);
 
-const MODEL = "Xenova/clip-vit-base-patch32";
-const DOWNLOAD_BYTES = 153_600_000; // both halves, compressed to 8 bits
-const SIZE = 224; // CLIP looks at 224 x 224 pixels
-
-let loading;
-function load(report) {
-  const loaded = {};
-  const options = {
-    dtype: "q8",
-    device: "wasm",
-    progress_callback: (p) => {
-      if (p.status !== "progress" || !p.file.endsWith(".onnx")) return;
-      loaded[p.file] = p.loaded;
-      const total = Object.values(loaded).reduce((a, b) => a + b, 0);
-      report({ stage: "download", percent: Math.min(99, Math.floor((total / DOWNLOAD_BYTES) * 100)) });
-    },
-  };
-  loading ??= Promise.all([
-    AutoTokenizer.from_pretrained(MODEL),
-    AutoImageProcessor.from_pretrained(MODEL),
-    CLIPTextModelWithProjection.from_pretrained(MODEL, options),
-    CLIPVisionModelWithProjection.from_pretrained(MODEL, options),
-  ]).catch((error) => { loading = undefined; throw error; }); // allow another try
-  return loading;
+/** How a picture compares with the word list, and with any labels that aren't on it. */
+async function judgePicture(picture, labels, report) {
+  const words = await loadWords();
+  const own = [];
+  for (const label of labels) own.push(relatives(label).known ? 0 : like(picture, await readText(label, report)));
+  const person = words.person, sum = dot(picture, person) + person[person.length - 1];
+  return assess(labels, own, words.things.map((t) => like(picture, t)),
+    words.neutral.reduce((total, n) => total + like(picture, n), 0) / words.neutral.length, 1 / (1 + Math.exp(-sum)));
 }
 
-const unit = (v) => {
-  const length = Math.sqrt(dot(v, v));
-  return Float32Array.from(v, (x) => x / length);
-};
-
-const texts = new Map();
-async function readTexts(phrases) {
-  const [tokenizer, , textModel] = await loading;
-  for (const phrase of phrases) {
-    if (texts.has(phrase)) continue;
-    const { text_embeds } = await textModel(tokenizer([`This is a photo of ${phrase}.`], { padding: true, truncation: true }));
-    if (texts.size > 500) texts.clear();
-    texts.set(phrase, unit(text_embeds.data));
+let photo; // { key, bitmap, whole, windows, pieces, studied }
+async function take(key, blob) {
+  if (blob && photo?.key !== key) {
+    photo?.bitmap.close();
+    photo = { key, bitmap: await createImageBitmap(blob) };
   }
-  return phrases.map((phrase) => texts.get(phrase));
+  return photo?.key === key ? photo : null; // null: a newer photo has replaced this one
 }
 
-const canvas = new OffscreenCanvas(SIZE, SIZE);
-const pen = canvas.getContext("2d", { willReadFrequently: true });
-async function look(bitmap, [x, y, side]) {
-  const [, processor, , visionModel] = await loading;
-  pen.imageSmoothingQuality = "high";
-  pen.drawImage(bitmap, x, y, side, side, 0, 0, SIZE, SIZE);
-  const { data } = pen.getImageData(0, 0, SIZE, SIZE);
-  const { image_embeds } = await visionModel(await processor(new RawImage(data, SIZE, SIZE, 4).rgb()));
-  return unit(image_embeds.data);
-}
-const middle = ({ width, height }) => {
-  const side = Math.min(width, height);
-  return [(width - side) / 2, (height - side) / 2, side];
-};
-
-// Read the everyday things once (a few seconds), then keep the result in the browser.
-let things;
-async function readThings(report) {
-  if (things) return things;
-  const words = THINGS.join();
-  let mark = 0;
-  for (let i = 0; i < words.length; i++) mark = (mark * 31 + words.charCodeAt(i)) | 0;
-  const shelf = await caches.open("spot-it").catch(() => null);
-  const key = `${self.location.origin}/things/${THINGS.length}${mark}`;
-  const kept = await shelf?.match(key).then((r) => r?.arrayBuffer()).catch(() => null);
-  let numbers = kept && new Float32Array(kept);
-  if (!numbers?.length || numbers.length % THINGS.length) {
-    const [tokenizer, , textModel] = await loading;
-    let size;
-    for (let i = 0; i < THINGS.length; i += 16) {
-      report({ stage: "words", percent: Math.round((i / THINGS.length) * 100) });
-      const batch = THINGS.slice(i, i + 16).map((t) => `This is a photo of ${t}.`);
-      const { text_embeds } = await textModel(tokenizer(batch, { padding: true, truncation: true }));
-      size = text_embeds.dims[1];
-      numbers = i ? numbers : new Float32Array(THINGS.length * size);
-      batch.forEach((_, j) => numbers.set(unit(text_embeds.data.slice(j * size, (j + 1) * size)), (i + j) * size));
-    }
-    await shelf?.put(key, new Response(numbers)).catch(() => {});
-  }
-  const size = numbers.length / THINGS.length;
-  return (things = THINGS.map((_, i) => numbers.subarray(i * size, (i + 1) * size)));
-}
-
-async function score(picture, labels, report) {
-  const like = (t) => 100 * dot(picture, t);
-  const everyday = (await readThings(report)).map(like);
-  const own = (await readTexts(labels)).map(like);
-  const neutral = (await readTexts(NEUTRAL)).map(like).reduce((a, b) => a + b, 0) / NEUTRAL.length;
-  const top = own.indexOf(Math.max(...own));
-  const person = Math.max(...(await readTexts(PERSON)).map(like));
-  const check = judge(labels[top], own[top], everyday, neutral, person);
-
-  // One label has nothing to compete with, so put it beside the closest everyday things.
-  const names = [...labels], scores = [...own];
-  if (labels.length === 1) {
-    const rivals = THINGS.map((name, i) => ({ name, score: everyday[i] })).sort((a, b) => b.score - a.score);
-    const first = rivals.findIndex((r) => r.name === check.better);
-    if (first > 0) rivals.unshift(...rivals.splice(first, 1));
-    for (const r of rivals.filter((r) => !sameThing(r.name, labels[0])).slice(0, 3)) { names.push(r.name); scores.push(r.score); }
-  }
-  const shares = softmax(scores);
-  const results = names.map((label, i) => ({ label, score: shares[i] })).sort((a, b) => b.score - a.score);
-  return { results, check, asked: labels[top], alone: labels.length === 1 };
-}
-
-let photo; // { key, bitmap, whole, windows, pieces }
 const jobs = {
   async score({ key, blob, labels }, report) {
-    if (blob) {
-      photo?.bitmap.close();
-      photo = { key, bitmap: await createImageBitmap(blob) };
-    }
-    if (photo?.key !== key) return null; // a newer photo has replaced this one
-    await readThings(report);
+    const mine = await take(key, blob);
+    if (!mine) return null;
     const start = performance.now();
-    photo.whole ??= await look(photo.bitmap, middle(photo.bitmap));
-    const answer = await score(photo.whole, labels, report);
-    return { ...answer, model_ms: Math.round(performance.now() - start) };
+    mine.whole ??= await look(mine.bitmap, middle(mine.bitmap));
+    const model_ms = Math.round(performance.now() - start);
+    return { ...(await judgePicture(mine.whole, labels, report)), model_ms };
   },
 
   async frame({ bitmap, labels }, report) {
     const picture = await look(bitmap, middle(bitmap));
     bitmap.close();
-    return score(picture, labels, report);
+    return judgePicture(picture, labels, report);
   },
 
-  // Look at overlapping pieces of the photo and see which ones match the phrase best.
+  // Look at overlapping pieces of the photo, find where the phrase fits best, then outline what's there.
   async find({ key, blob, phrase }, report) {
-    if (blob && photo?.key !== key) {
-      photo?.bitmap.close();
-      photo = { key, bitmap: await createImageBitmap(blob) };
-    }
-    if (photo?.key !== key) return null;
-    const mine = photo;
-    mine.windows ??= windowsFor(mine.bitmap.width, mine.bitmap.height);
+    const mine = await take(key, blob);
+    if (!mine) return null;
+    const { bitmap } = mine, { width, height } = bitmap;
+    const words = await loadWords(), { known, inside } = relatives(phrase);
+    const wanted = known ? [...inside].map((i) => words.things[i]) : [await readText(phrase, report)];
+    const margin = (p) => Math.max(...wanted.map((w) => like(p, w))) - words.neutral.reduce((sum, n) => sum + like(p, n), 0) / words.neutral.length;
+
+    mine.windows ??= windowsFor(width, height);
     mine.pieces ??= [];
     while (mine.pieces.length < mine.windows.length) {
       report({ stage: "search", percent: Math.round((mine.pieces.length / mine.windows.length) * 100) });
-      mine.pieces.push(await look(mine.bitmap, mine.windows[mine.pieces.length]));
+      mine.pieces.push(await look(bitmap, mine.windows[mine.pieces.length]));
     }
-    const [wanted, ...neutral] = await readTexts([phrase, ...NEUTRAL]);
-    const margins = mine.pieces.map((p) =>
-      100 * (dot(p, wanted) - neutral.reduce((sum, n) => sum + dot(p, n), 0) / neutral.length));
-    return findSpot(mine.windows, margins, mine.bitmap.width, mine.bitmap.height);
+    const spot = findSpot(mine.windows, mine.pieces.map(margin), width, height);
+    if (spot.chance < 0.5) return spot;
+
+    try {
+      report({ stage: "outline" });
+      const { dimmed, shapesAt, study } = await import("./outline.js");
+      mine.studied ??= await study(bitmap);
+      const shapes = [];
+      for (const [x, y] of peaksOf(spot))
+        for (const shape of await shapesAt(mine.studied, x, y))
+          shapes.push({ ...shape, margin: margin(await look(dimmed(bitmap, shape.mask), cropFor(shape, width, height))) });
+      const best = chooseShape(shapes, spot, width, height);
+      if (best) return { ...spot, mask: best.mask, width, height, x: (best.box[0] + best.box[2] / 2) / width, y: (best.box[1] + best.box[3] / 2) / height };
+    } catch (error) { console.warn("No outline:", error); } // the soft light still works
+    return spot;
   },
 };
+
+// Clear out what earlier versions of the site kept: the damaged text model and a word list.
+caches.delete("spot-it").catch(() => {});
+caches.open("transformers-cache").then((c) => c.delete(self.location.origin + "/api/model/onnx/text_model_quantized.onnx")).catch(() => {});
 
 let queue = Promise.resolve(); // one job at a time
 onmessage = ({ data: { id, job, ...input } }) => {
   const report = (progress) => postMessage({ id, progress });
   queue = queue.then(async () => {
     try {
-      await load(report);
+      await loadEyes(report);
       report({ stage: "looking" });
       postMessage({ id, done: await jobs[job](input, report) });
     } catch (error) {
