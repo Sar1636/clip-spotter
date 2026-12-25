@@ -95,7 +95,7 @@ test("only the listed model files are passed on", async () => {
     return new Response("abc", { headers: { "Content-Length": "3", "Set-Cookie": "x=1" } });
   };
   try {
-    const ok = await call("/api/model/onnx/model_quantized.onnx", null, { headers: { Range: "bytes=0-2" } });
+    const ok = await call("/api/model/onnx/vision_model_quantized.onnx", null, { headers: { Range: "bytes=0-2" } });
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get("Content-Length"), "3");
     assert.equal(ok.headers.get("Set-Cookie"), null);

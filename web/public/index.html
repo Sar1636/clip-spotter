@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Describe it and I'll spot it</title>
-<meta name="description" content="Upload a photo, type any labels you like, and see which one fits best.">
+<meta name="description" content="Upload a photo, type any labels you like, and see which one fits best. The AI runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23ffd22e'/></svg>">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;700&display=swap">
@@ -13,38 +14,83 @@
 <body>
 <header>
   <h1>Describe it and <span class="spot">I'll spot it</span></h1>
-  <p id="status" role="status">The model runs in your browser, so your photo never leaves your device.</p>
+  <p>The AI runs in your browser, so your photo never leaves your device.</p>
 </header>
 
 <main>
-  <form id="form" novalidate>
-    <label class="drop" id="drop">
-      <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
-      <img id="preview" alt="Your photo" hidden>
-      <span id="prompt"><strong>Choose a photo</strong><br>or drop one here</span>
-    </label>
+  <div class="stage">
+    <canvas id="ambient" width="24" height="16" aria-hidden="true"></canvas>
 
-    <div class="side">
-      <label for="entry">What could it be?</label>
-      <div class="tags" id="tags"><input id="entry" maxlength="60" autocomplete="off" placeholder="Type a label, press Enter" aria-describedby="hint error" enterkeyhint="enter"></div>
-      <p id="hint">Add 2 to 20 labels. Try something odd: “a dog planning a heist”.</p>
-      <div class="presets" id="presets" aria-label="Example labels"></div>
-      <label class="check"><input type="checkbox" id="other" checked> Also allow “something else”</label>
-      <p id="error" role="alert"></p>
-      <button id="go">Spot it</button>
-      <p id="privacy">The first time, your browser downloads the model (about 160 MB), so use Wi-Fi if you can. Labels and scores are saved, but photos aren't.</p>
-    </div>
-  </form>
+    <section class="left" aria-label="Photo">
+      <div class="frame" id="frame">
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+          <span><strong>Choose a photo</strong><br>or drop one here</span>
+        </label>
+        <div class="shot" id="shot" hidden>
+          <canvas id="photo" role="img" aria-label="Your photo"></canvas>
+          <video id="video" playsinline muted hidden aria-label="Live camera"></video>
+          <canvas id="light" aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <div class="tools">
+        <button type="button" id="change" hidden>Change photo</button>
+        <button type="button" id="camera">Use camera</button>
+        <button type="button" id="freeze" hidden>Take this photo</button>
+      </div>
 
-  <section id="result" hidden aria-live="polite">
-    <h2 id="answer"></h2>
-    <ol id="scores"></ol>
-    <div class="rate" id="rate">
-      <span id="rateText">Did it get it right?</span>
-      <button type="button" data-correct="true">Yes</button>
-      <button type="button" data-correct="false">No</button>
-    </div>
-  </section>
+      <form id="find" class="find" hidden>
+        <label for="phrase">Put the spotlight on…</label>
+        <div class="row">
+          <input id="phrase" maxlength="60" autocomplete="off" placeholder="a red hat" enterkeyhint="search">
+          <button id="findGo">Shine</button>
+          <button type="button" id="lights" hidden>Lights up</button>
+        </div>
+        <p id="findNote" role="status"></p>
+      </form>
+
+      <div class="samples">
+        <p>No photo handy? Try one of these.</p>
+        <div id="samples"></div>
+      </div>
+    </section>
+
+    <section class="glass" aria-label="Labels and results">
+      <form id="form" novalidate>
+        <label for="entry">What could it be?</label>
+        <div class="tags" id="tags"><input id="entry" maxlength="60" autocomplete="off" placeholder="Type a label, press Enter" aria-describedby="hint error" enterkeyhint="enter"></div>
+        <p id="hint">Add 2 to 20 labels, or start from a set.</p>
+        <div class="presets" id="presets"></div>
+        <label class="check"><input type="checkbox" id="other" checked> Also allow “something else”</label>
+        <label class="check"><input type="checkbox" id="guessFirst"> Let me guess first</label>
+        <p id="error" role="alert"></p>
+        <button id="go">Spot it</button>
+        <p id="privacy">The first time, your browser downloads the AI (about 160 MB), so use Wi-Fi if you can. Labels and scores are saved, but photos aren't.</p>
+      </form>
+
+      <div id="guess" hidden>
+        <h2>What do you think it is?</h2>
+        <div class="presets" id="guesses"></div>
+      </div>
+
+      <div id="result" hidden>
+        <h2 id="answer" aria-live="polite"></h2>
+        <p id="note"></p>
+        <p id="agree"></p>
+        <ol id="scores"></ol>
+        <p id="live" hidden></p>
+        <div class="rate" id="rate" hidden>
+          <span id="rateText">Did it get it right?</span>
+          <button type="button" data-correct="true">Yes</button>
+          <button type="button" data-correct="false">No</button>
+        </div>
+        <div class="rate" id="share">
+          <button type="button" id="saveCard">Save as picture</button>
+          <button type="button" id="shareCard" hidden>Share</button>
+        </div>
+      </div>
+    </section>
+  </div>
 
   <section id="stats" hidden>
     <h2>How it's going</h2>
@@ -59,6 +105,7 @@
       <div class="axis"><span id="from"></span><span>Today</span></div>
     </figure>
   </section>
+  <footer><a href="https://github.com/Sar1636/clip-spotter">See how it works on GitHub</a></footer>
 </main>
 <script src="app.js" type="module"></script>
 </body>

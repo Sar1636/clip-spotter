@@ -6,7 +6,8 @@ const MAX_BODY = 8 * 1024;
 const TIMEZONE = "Australia/Brisbane";
 // CLIP, fixed to one exact version. Only these files can be fetched through this Worker.
 const MODEL = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/";
-const MODEL_FILES = ["config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"];
+const MODEL_FILES = ["config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", 
+  "onnx/text_model_quantized.onnx", "onnx/vision_model_quantized.onnx"];
 const reply = (status, data) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status, detail) => reply(status, { detail });
