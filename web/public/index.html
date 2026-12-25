@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Describe it and I'll spot it</title>
 <meta name="description" content="Upload a photo, say what you think it is, and find out if you're right. The AI runs in your browser.">
@@ -14,11 +14,11 @@
 <body>
 <header>
   <h1>Describe it and <span class="spot">I'll spot it</span></h1>
-  <p>The AI runs in your browser, so your photo never leaves your device.</p>
+  <p>Your photo never leaves your device.</p>
 </header>
 
 <main>
-  <div class="stage">
+  <div class="stage" id="stage">
     <canvas id="ambient" width="24" height="16" aria-hidden="true"></canvas>
 
     <section class="left" aria-label="Photo">
@@ -58,13 +58,13 @@
     <section class="glass" aria-label="Labels and results">
       <form id="form" novalidate>
         <label for="entry">What could it be?</label>
-        <div class="tags" id="tags"><input id="entry" maxlength="60" autocomplete="off" placeholder="Type a label, press Enter" aria-describedby="hint error" enterkeyhint="enter"></div>
+        <div class="tags" id="tags"><input id="entry" maxlength="60" autocomplete="off" placeholder="Type your guess" aria-describedby="hint error" enterkeyhint="enter"></div>
+        <p id="error" role="alert"></p>
+        <button id="go">Spot it</button>
         <p id="hint">Type one guess and I'll check it, or add up to 20 to compare.</p>
         <div class="presets" id="presets"></div>
         <label class="check"><input type="checkbox" id="guessFirst"> Let me guess first</label>
-        <p id="error" role="alert"></p>
-        <button id="go">Spot it</button>
-        <p id="privacy">The first time, your browser downloads the AI (about 160 MB), so use Wi-Fi if you can. Labels and scores are saved, but photos aren't.</p>
+        <p id="privacy">The first time, your browser downloads the AI (about 160 MB), so use Wi-Fi if you can.</p>
       </form>
 
       <div id="guess" hidden>
@@ -104,7 +104,7 @@
       <div class="axis"><span id="from"></span><span>Today</span></div>
     </figure>
   </section>
-  <footer><a href="https://github.com/Sar1636/clip-spotter">See how it works on GitHub</a></footer>
+  <footer>The AI runs in your browser. Labels and scores are saved, but photos aren't. <a href="https://github.com/Sar1636/clip-spotter">See how it works on GitHub</a></footer>
 </main>
 <script src="app.js" type="module"></script>
 </body>

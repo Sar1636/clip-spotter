@@ -47,6 +47,7 @@ function ask(job, input, onProgress, transfer = []) {
       waiting.delete(data.id);
       if (data.failed) return waiting.set(data.id, call), broken();
       ready = true;
+      $("privacy").hidden = true; // the download is done
       call.done(data.done);
     };
   }
@@ -124,10 +125,12 @@ function stageSize(width, height) {
   $("shot").hidden = false;
   $("drop").hidden = true;
   $("change").hidden = false;
+  $("stage").classList.add("has-photo");
 }
 function clearResults() {
   shown = null;
   editing = false;
+  $("stage").classList.remove("has-result");
   for (const id of ["result", "guess", "lights"]) $(id).hidden = true;
   $("findNote").textContent = "";
   lightsUp($("light"));
@@ -235,7 +238,7 @@ function reveal(answer, agree = "") {
   $("rate").hidden = true; // shown once the result is saved
   $("share").hidden = false;
   editing = true;
-  bringIntoView($("result"));
+  bringIntoView($("answer"));
   $("share").hidden = answer.check.answer === "person";
   if (answer.check.answer !== "person") save(answer.results, answer.model_ms); // the answer is already on screen, so don't wait for this
 }
@@ -266,6 +269,7 @@ function draw(answer) {
     return li;
   }));
   $("result").hidden = false;
+  $("stage").classList.add("has-result");
 }
 
 /* Change the labels after a result and the bars move, without rerunning the photo */
@@ -411,6 +415,7 @@ function leaveCamera() {
   $("error").textContent = "";
   $("shot").hidden = $("change").hidden = true;
   $("drop").hidden = false;
+  $("stage").classList.remove("has-photo");
 }
 /** Keep the current camera picture as the photo. */
 async function freeze() {
