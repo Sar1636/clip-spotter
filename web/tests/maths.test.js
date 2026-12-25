@@ -45,8 +45,8 @@ test("places and percentages read well", () => {
   assert.equal(percent(0.023), "2.3%");
 });
 
-// A photo where the given things score as set and every other thing scores 20.
-const photoOf = (scores) => THINGS.map((t) => scores[t] ?? 20);
+// A photo with nobody in it: the given things score as set, and every other thing scores 20.
+const photoOf = (scores) => THINGS.map((t) => scores[t] ?? (/person|people/.test(t) ? 10 : 20));
 const ask = (label, score, scores) => judge(label, score, photoOf(scores), 20);
 
 test("a wrong guess is called wrong, and the right answer is offered", () => {

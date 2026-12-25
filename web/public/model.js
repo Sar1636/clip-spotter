@@ -83,7 +83,7 @@ async function readThings(report) {
   const key = `${self.location.origin}/things/${THINGS.length}${mark}`;
   const kept = await shelf?.match(key).then((r) => r?.arrayBuffer()).catch(() => null);
   let numbers = kept && new Float32Array(kept);
-  if (numbers?.length !== THINGS.length * 512) {
+  if (!numbers?.length || numbers.length % THINGS.length) {
     const [tokenizer, , textModel] = await loading;
     let size;
     for (let i = 0; i < THINGS.length; i += 16) {
