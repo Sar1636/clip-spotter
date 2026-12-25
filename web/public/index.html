@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Describe it and I'll spot it</title>
+<meta name="description" content="Upload a photo, type any labels you like, and see which one fits best.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23ffd22e'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Describe it and <span class="spot">I'll spot it</span></h1>
+  <p id="status" role="status">Checking the model…</p>
+</header>
+
+<main>
+  <form id="form" novalidate>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+      <img id="preview" alt="Your photo" hidden>
+      <span id="prompt"><strong>Choose a photo</strong><br>or drop one here</span>
+    </label>
+
+    <div class="side">
+      <label for="entry">What could it be?</label>
+      <div class="tags" id="tags"><input id="entry" maxlength="60" autocomplete="off" placeholder="Type a label, press Enter" aria-describedby="hint error" enterkeyhint="enter"></div>
+      <p id="hint">Add 2 to 20 labels. Try something odd: “a dog planning a heist”.</p>
+      <div class="presets" id="presets" aria-label="Example labels"></div>
+      <label class="check"><input type="checkbox" id="other" checked> Also allow “something else”</label>
+      <p id="error" role="alert"></p>
+      <button id="go">Spot it</button>
+      <p id="privacy">Your photo is shrunk in your browser and isn't stored. Labels and scores are saved.</p>
+    </div>
+  </form>
+
+  <section id="result" hidden aria-live="polite">
+    <h2 id="answer"></h2>
+    <ol id="scores"></ol>
+    <div class="rate" id="rate">
+      <span id="rateText">Did it get it right?</span>
+      <button type="button" data-correct="true">Yes</button>
+      <button type="button" data-correct="false">No</button>
+    </div>
+  </section>
+
+  <section id="stats" hidden>
+    <h2>How it's going</h2>
+    <dl>
+      <div><dt>Photos checked</dt><dd id="total"></dd></div>
+      <div><dt>Rated correct</dt><dd id="accuracy"></dd></div>
+      <div><dt>Typical model time</dt><dd id="speed"></dd></div>
+    </dl>
+    <figure>
+      <figcaption>Photos per day, last 14 days<span id="busiest"></span></figcaption>
+      <div class="chart" id="chart" role="img"></div>
+      <div class="axis"><span id="from"></span><span>Today</span></div>
+    </figure>
+  </section>
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>
