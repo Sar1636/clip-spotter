@@ -15,7 +15,7 @@ Cloudflare Worker --> PostgreSQL on Neon
 |---|---|---|
 | 1. Model | `web/public/model.js` | Run CLIP in the browser |
 | 2. Dashboard | `web/public/index.html`, `app.js`, `style.css` | The page people use |
-| 3. Worker | `web/worker.js` | Check the scores and save them |
+| 3. Worker | `web/worker.js` | Pass on the model files, check the scores and save them |
 | 4. Database | `api/schema.sql` | One table of results on Neon |
 | 5. Tests | `web/tests`, `.github/workflows` | Run on every push |
 
@@ -48,7 +48,7 @@ From then on, every push to `main` updates the site.
 | What you see | Fix |
 |---|---|
 | Answers appear, but no totals or Yes/No buttons | Check the `DATABASE_URL` secret and that the table exists, then read the Worker's logs |
-| "The model couldn't run" | Check the connection, or try a newer browser or a computer |
+| "The model couldn't run" | Check the connection, or try a newer browser or a computer. Then look in the Worker's logs for "Hugging Face answered" |
 | The Cloudflare build fails | Check that the name is `spot-it` and the root directory is `web` |
 | A password was pushed to GitHub | Reset it in Neon. Deleting the file isn't enough |
 

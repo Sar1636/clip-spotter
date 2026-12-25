@@ -86,3 +86,25 @@ test("a database problem gives a clear message", { skip }, async () => {
   const response = await call("/api/stats", null, { vars: { DATABASE_URL: "nonsense" } });
   assert.equal(response.status, 502);
 });
+
+test("only the listed model files are passed on", async () => {
+  const before = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (url, { headers }) => {
+    asked.push([url, headers.Range]);
+    return new Response("abc", { headers: { "Content-Length": "3", "Set-Cookie": "x=1" } });
+  };
+  try {
+    const ok = await call("/api/model/onnx/model_quantized.onnx", null, { headers: { Range: "bytes=0-2" } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get("Content-Length"), "3");
+    assert.equal(ok.headers.get("Set-Cookie"), null);
+    assert.equal((await call("/api/model/onnx/model.onnx")).status, 404);
+    assert.equal((await call("/api/model/../../other")).status, 404);
+    assert.equal(asked.length, 1);
+    assert.match(asked[0][0], /^https:\/\/huggingface\.co\/Xenova\/clip-vit-base-patch32\/resolve\/[0-9a-f]{40}\/onnx/);
+    assert.equal(asked[0][1], "bytes=0-2");
+    globalThis.fetch = async () => new Response("no", { status: 403 });
+    assert.equal((await call("/api/model/config.json")).status, 502);
+  } finally { globalThis.fetch = before; }
+});

@@ -1,6 +1,11 @@
 // The model. CLIP runs here, in the visitor's browser, on a background thread so
 // the page stays responsive. The photo is never sent anywhere.
-import { pipeline, RawImage } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
+import { env, pipeline, RawImage } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
+
+// Get the model files through our own Worker (see modelFile in worker.js).
+env.allowLocalModels = false;
+env.remoteHost = self.location.origin + "/api/";
+env.remotePathTemplate = "model/";
 
 let loading;
 function load() {
