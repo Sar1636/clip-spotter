@@ -1,6 +1,7 @@
 // The sums behind the results, kept apart from the page and the model so they can be tested.
 
-import { GROUPS, SAME, THINGS } from "./things.js";
+import { bare, isKindOf, KINDS, relatives } from "./family.js";
+import { THINGS } from "./words.js";
 
 export const NEUTRAL = ["a photo", "a background", "something"];
 
@@ -71,52 +72,29 @@ export function placeName(x, y) {
   return row && column ? `${row} ${column}` : row || column ? `${row || column} side` : "middle";
 }
 
-const bare = (label) => label.toLowerCase().trim().replace(/^(a|an|the|some|my)\s+/, "").replace(/\s+/g, " ");
-const NAMES = THINGS.map(bare);
-/** The plain name we know a label by, or null: "Goats" and "a goat" are both "goat". */
-export function knownAs(label) {
-  const name = bare(label);
-  for (const form of [name, name.replace(/s$/, ""), name.replace(/es$/, ""), name.replace(/ies$/, "y")]) {
-    if (SAME[form]) return SAME[form];
-    if (NAMES.includes(form) || GROUPS[form]) return form;
-  }
-  return null;
-}
-export const sameThing = (a, b) => bare(a) === bare(b) || (knownAs(a) !== null && knownAs(a) === knownAs(b));
-const PEOPLE = ["person", "group of people"];
+// Ways of asking whether a photo shows people. CLIP often notices the clothes but not the person.
+export const PERSON = ["a person", "a group of people", "a man", "a woman", "a child", "a person wearing clothes",
+  "the face of a person", "a man wearing a costume", "a woman wearing a dress", "people at an event"];
+const PEOPLE = new Set(["a person", "a group of people"].map((t) => THINGS.indexOf(t)));
 const OPEN = /\b(scene|mood|feeling|vibe|style|photo|picture|image|day|night|party|colou?rs?|something|anything|object|thing|item)\b/i;
 
 /**
- * Does one label fit the photo by itself? Compares it with everyday things.
- * score: the label's similarity. things: the similarity of each of THINGS. neutral: the average
- * similarity of the neutral words. person: the best similarity of the PERSON phrases.
- * The cut-offs were chosen on 41 labelled photos and checked on 40 others.
- * Returns { answer, better }: "yes", "no" or "maybe", with what fits best instead; "open" for labels
- * that can't be called wrong; or "person" when the photo shows people and the label is about them.
+ * How one label compares with everything else on the list.
+ * score: the label's similarity to the photo. things: the similarity of each of THINGS.
+ * neutral: the average similarity of the neutral words.
  */
-export function judge(label, score, things, neutral, person = -Infinity) {
-  const name = knownAs(label), inside = GROUPS[name] ?? new Set();
-  const ranked = NAMES.map((n, i) => ({ n, thing: THINGS[i], score: things[i] }))
-    .filter((r) => !PEOPLE.includes(r.n)).sort((a, b) => b.score - a.score);
-  const people = Math.max(person, ...PEOPLE.map((n) => things[NAMES.indexOf(n)]));
-  if (people > ranked[0].score - 2) {
-    // Only everyday objects, such as "a red hat", are checked in photos of people. Models like
-    // CLIP can't say anything fair or reliable about the people themselves.
-    if (PEOPLE.includes(name) || GROUPS[name]?.has("person")) return { answer: "yes" };
-    const kind = name ?? knownAs(label.trim().split(/\s+/).at(-1));
-    if (!kind || kind === "animal" || GROUPS.animal.has(kind) || !NAMES.includes(kind)) return { answer: "person" };
+export function compare(label, score, things, neutral) {
+  let { known, inside, broader } = relatives(label);
+  if (!known) { // "a red hat" is not on the list, but hats are
+    const tail = relatives(label.trim().split(/\s+/).at(-1));
+    if (tail.known && /\s/.test(bare(label))) broader = new Set([...tail.inside, ...tail.broader]);
   }
-  const best = ranked[0];
-  if (name && (best.n === name || inside.has(best.n))) return { answer: "yes" };
-  if (!name && OPEN.test(label)) return { answer: "open" };
-  // Something broader than the label ("a bird" for "a parrot") doesn't count against it.
-  const rival = ranked.find((r) => !(name && GROUPS[r.n]?.has(name)) && r.n !== name);
-  const own = Math.max(score, ...ranked.filter((r) => r.n === name || inside.has(r.n)).map((r) => r.score));
-  const gap = own - rival.score;
-  const [yes, no] = name ? [-0.7, -2.5] : [-2.5, -4];
-  if (gap >= yes) return { answer: "yes" };
-  const indoors = GROUPS.room.has(rival.n) && (name === "furniture" || GROUPS.furniture.has(name)); // a sofa in a bedroom
-  return { answer: gap <= no && rival.score - neutral >= 2 && !indoors ? "no" : "maybe", better: rival.thing };
+  let own = score, rival = -1;
+  things.forEach((s, i) => {
+    if (inside.has(i)) own = Math.max(own, s);
+    else if (!broader.has(i) && bare(THINGS[i]) !== bare(label) && (rival < 0 || s > things[rival])) rival = i;
+  });
+  return { known, inside, broader, gap: own - things[rival], margin: own - neutral, rival };
 }
 
 const say = (label) => {
