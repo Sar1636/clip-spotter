@@ -157,3 +157,7 @@ curl -H "X-API-Key: YOUR_KEY" \
 - [CLIP](https://github.com/openai/CLIP) by OpenAI
 - [Browser-ready CLIP weights](https://huggingface.co/Xenova/clip-vit-base-patch32) by Xenova
 - [Transformers.js](https://github.com/huggingface/transformers.js) by Hugging Face
+
+## License
+
+Released under the [MIT License](LICENSE). The CLIP model and the libraries have their own licenses.
