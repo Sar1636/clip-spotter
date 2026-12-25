@@ -51,7 +51,7 @@ for (const [name, set] of Object.entries(PRESETS)) {
   $("presets").append(b);
 }
 
-/* Photo: shrink it here, which is faster and removes location data */
+/* Photo: turn it upright and shrink it, so the model starts faster */
 async function usePhoto(file) {
   if (!file) return;
   $("error").textContent = "";
@@ -80,9 +80,31 @@ $("drop").ondragover = (e) => { e.preventDefault(); $("drop").classList.add("ove
 $("drop").ondragleave = () => $("drop").classList.remove("over");
 $("drop").ondrop = (e) => { e.preventDefault(); $("drop").classList.remove("over"); usePhoto(e.dataTransfer.files[0]); };
 
-/* Ask the model */
+/* The model runs in model.js, on a background thread */
+let model;
+function spot(photo, labels) {
+  model ??= new Worker("model.js", { type: "module" });
+  return new Promise((done, failed) => {
+    const problem = (e) => {
+      e?.preventDefault?.();
+      model.terminate();
+      model = undefined; // start fresh next time
+      failed(new Error("The model couldn't run. Check your connection, or try a newer browser or a computer."));
+    };
+    model.onerror = problem;
+    model.onmessage = ({ data }) => {
+      if (data.type === "progress") $("go").textContent = data.percent < 100 ? `Loading the model… ${data.percent}%` : "Starting the model…";
+      if (data.type === "looking") $("go").textContent = "Looking…";
+      if (data.type === "done") done(data);
+      if (data.type === "error") problem();
+    };
+    model.postMessage({ photo, labels });
+  });
+}
+
 $("form").onsubmit = async (e) => {
   e.preventDefault();
+  if ($("go").disabled) return;
   if ($("entry").value.trim()) addLabels($("entry").value);
   const all = [...labels];
   if ($("other").checked && all.length < 20 && !all.includes(OTHER)) all.push(OTHER);
@@ -91,13 +113,11 @@ $("form").onsubmit = async (e) => {
 
   $("error").textContent = "";
   $("go").disabled = true;
-  $("go").textContent = "Looking…";
+  $("go").textContent = "Starting the model…";
   try {
-    const body = new FormData();
-    body.append("image", photo, "photo.jpg");
-    body.append("labels", all.join(","));
-    showResult(await api("/classify", { method: "POST", body }));
-    loadStats();
+    const { results, model_ms } = await spot(photo, all);
+    showResult(results);
+    save(results, model_ms); // the answer is already on screen, so don't wait for this
   } catch (error) {
     $("error").textContent = error.message;
   } finally {
@@ -106,9 +126,20 @@ $("form").onsubmit = async (e) => {
   }
 };
 
+let latest = 0;
+async function save(results, model_ms) {
+  const run = ++latest;
+  try {
+    const { id } = await api("/results", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ results, model_ms }),
+    });
+    if (run === latest) { currentId = id; $("rate").hidden = false; }
+    loadStats();
+  } catch (error) { console.warn("Not saved:", error.message); }
+}
+
 const percent = (n) => (n * 100).toFixed(n > 0 && n < 0.1 ? 1 : 0) + "%";
-function showResult({ id, results }) {
-  currentId = id;
+function showResult(results) {
   const [top] = results;
   $("answer").textContent = top.label === OTHER ? "None of those, I think"
     : top.score < 0.5 ? `Not sure, but maybe: ${top.label}` : `I spot: ${top.label}`;
@@ -123,7 +154,7 @@ function showResult({ id, results }) {
     li.append(name, value, bar);
     return li;
   }));
-  $("rate").hidden = !id;
+  $("rate").hidden = true; // shown once the result is saved
   $("rateText").textContent = "Did it get it right?";
   $("rate").querySelectorAll("button").forEach((b) => (b.hidden = false));
   $("result").hidden = false;
@@ -161,9 +192,4 @@ async function loadStats() {
   $("stats").hidden = false;
 }
 
-api("/health").then(
-  ({ saving }) => {
-    $("status").textContent = "The model is online.";
-    if (saving) loadStats(); else $("privacy").textContent = "Your photo is shrunk in your browser and nothing is stored.";
-  },
-  (error) => { $("status").textContent = error.message; $("status").className = "off"; });
+loadStats();
