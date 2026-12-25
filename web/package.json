@@ -2,6 +2,7 @@
   "name": "spot-it-dashboard",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
-  "devDependencies": { "wrangler": "^4.60.0" }
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy", "test": "node --test" },
+  "dependencies": { "@neondatabase/serverless": "^1.2.2" },
+  "devDependencies": { "pg": "^8.16.0", "wrangler": "^4.60.0" }
 }

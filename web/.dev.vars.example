@@ -1,2 +1,2 @@
-API_URL=http://127.0.0.1:8000
-MODEL_API_KEY=
+# Neon connection string. Leave empty to run without saving results.
+DATABASE_URL=
