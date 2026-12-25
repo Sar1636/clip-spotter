@@ -11,9 +11,24 @@ labels in plain English, and CLIP ranks them by how well they fit. No training a
 
 - **Private by design.** Inference happens on the visitor's device. The photo is never uploaded.
 - **No model server.** Compressed CLIP ViT-B/32 runs in WebAssembly on a background thread.
+- **Spotlight.** Type a phrase such as "a spoon" and the photo dims around the best matching area.
+- **Live labels.** Photo and text embeddings are cached, so scores update as labels change.
+- **Honest uncertainty.** Near ties are reported as "too close to call", and missing objects as not seen.
 - **Feedback loop.** Scores and user ratings are stored in PostgreSQL and summarised on the dashboard.
 - **Continuous deployment.** Every push is tested, and every push to `main` goes live.
 - **Runs on free plans.** Cloudflare Workers, Neon and GitHub Actions.
+
+## Features
+
+| Feature | How it works |
+|---|---|
+| Spotlight | Scores about 40 overlapping crops against the phrase, minus neutral phrases, and builds a light map |
+| Live label playground | Reuses the photo's embedding, so only new label text is processed |
+| Too close to call | Shown when the top two labels are within 10 percentage points |
+| Guess first | Visitors choose an answer before the model's result is revealed |
+| Live camera | Scores camera frames continuously. Frames are not stored or sent |
+| Result card | Draws a 1200 x 630 image on the device to save or share |
+| Sample photos | Three openly licensed photos for a quick try |
 
 ## Example
 
@@ -47,9 +62,12 @@ flowchart LR
 
 | Component | Location | Responsibility |
 |---|---|---|
-| Dashboard | `web/public/index.html`, `app.js`, `style.css` | Photo and label input, results, ratings and totals |
-| Model | `web/public/model.js` | Load CLIP and score the photo |
-| Worker | `web/worker.js` | Serve model files, validate results, query the database |
+| Dashboard | `web/public/index.html`, `app.js`, `style.css` | Photo, camera and label input, results, ratings and totals |
+| Model | `web/public/model.js` | Load CLIP and create embeddings on a background thread |
+| Scoring | `web/public/maths.js` | Softmax, crop layout, light map and headlines |
+| Visuals | `web/public/spotlight.js`, `card.js` | Spotlight animation and result card |
+| Worker | `web/worker.js` | Load the text and image halves separately | Labels can change without rerunning the photo | Two model files instead of one |
+| Serve model files, validate results, query the database |
 | Database | `api/schema.sql` | One table of predictions and ratings |
 | Python API | `api/` | Optional FastAPI service with the full model |
 | CI | `.github/workflows/test.yml` | Test the Worker and API against PostgreSQL |
@@ -143,6 +161,8 @@ curl -H "X-API-Key: YOUR_KEY" \
 - Scores rank the supplied labels against each other. They are not calibrated probabilities.
 - Accuracy has not been measured on a benchmark. The dashboard's accuracy figure comes from user ratings.
 - Results are submitted by the browser, so the public totals can be manipulated.
+- The Spotlight shows a rough area, not an outline. Its "seen" threshold was set on 15 phrases across
+  three photos, so it will sometimes be wrong.
 - Older phones may not have enough memory to run the model.
 - Not suitable for identifying people or for decisions that affect them.
 
@@ -157,6 +177,11 @@ curl -H "X-API-Key: YOUR_KEY" \
 - [CLIP](https://github.com/openai/CLIP) by OpenAI
 - [Browser-ready CLIP weights](https://huggingface.co/Xenova/clip-vit-base-patch32) by Xenova
 - [Transformers.js](https://github.com/huggingface/transformers.js) by Hugging Face
+
+## Sample photos
+
+Cat by Stefan van der Walt and coffee by Rachel Michetti (both CC0), and a Falcon 9 launch photo by SpaceX
+(public domain), all from the scikit-image collection.
 
 ## License
 
