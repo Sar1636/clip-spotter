@@ -20,7 +20,7 @@ function clip(pen, text, width) {
   return text + "…";
 }
 
-export async function makeCard(photo, headline, results) {
+export async function makeCard(photo, { headline, note, wrong }, results) {
   await document.fonts.ready;
   const card = document.createElement("canvas");
   card.width = 1200;
@@ -39,6 +39,11 @@ export async function makeCard(photo, headline, results) {
   let y = 92;
   for (const line of wrap(pen, headline, width, 3)) { pen.fillText(line, left, y); y += 50; }
 
+  if (wrong) {
+    pen.fillStyle = "#ffd22e";
+    pen.font = `400 26px ${FONT}`;
+    for (const line of wrap(pen, note, width, 2)) { pen.fillText(line, left, y); y += 32; }
+  }
   y += 18;
   for (const [i, { label, score }] of results.slice(0, 4).entries()) {
     pen.font = `400 24px ${FONT}`;

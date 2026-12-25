@@ -2,8 +2,9 @@
 
 [![Test](https://github.com/Sar1636/clip-spotter/actions/workflows/test.yml/badge.svg)](https://github.com/Sar1636/clip-spotter/actions/workflows/test.yml)
 
-A zero-shot image classifier that runs entirely in the browser. Upload a photo, write your own
-labels in plain English, and CLIP ranks them by how well they fit. No training and no fixed classes.
+A zero-shot image classifier that runs entirely in the browser. Upload a photo, say what you think it
+is, and CLIP tells you whether you are right. Call a cat a goat and it answers: "No, that doesn't look
+like a goat. It looks more like a cat." Or give it several labels to compare. No training needed.
 
 **Live demo: [spot-it.t-shele.workers.dev](https://spot-it.t-shele.workers.dev)**
 
@@ -13,7 +14,8 @@ labels in plain English, and CLIP ranks them by how well they fit. No training a
 - **No model server.** Compressed CLIP ViT-B/32 runs in WebAssembly on a background thread.
 - **Spotlight.** Type a phrase such as "a spoon" and the photo dims around the best matching area.
 - **Live labels.** Photo and text embeddings are cached, so scores update as labels change.
-- **Honest uncertainty.** Near ties are reported as "too close to call", and missing objects as not seen.
+- **Checks a guess.** One label is judged on its own against 326 everyday things, not just ranked.
+- **Honest uncertainty.** It can say no, not sure or too close to call.
 - **Feedback loop.** Scores and user ratings are stored in PostgreSQL and summarised on the dashboard.
 - **Continuous deployment.** Every push is tested, and every push to `main` goes live.
 - **Runs on free plans.** Cloudflare Workers, Neon and GitHub Actions.
@@ -24,6 +26,7 @@ labels in plain English, and CLIP ranks them by how well they fit. No training a
 |---|---|
 | Spotlight | Scores about 40 overlapping crops against the phrase, minus neutral phrases, and builds a light map |
 | Live label playground | Reuses the photo's embedding, so only new label text is processed |
+| Guess checker | Compares the label with 326 everyday things, using categories so "an animal" is right for a cat |
 | Too close to call | Shown when the top two labels are within 10 percentage points |
 | Guess first | Visitors choose an answer before the model's result is revealed |
 | Live camera | Scores camera frames continuously. Frames are not stored or sent |
@@ -32,7 +35,7 @@ labels in plain English, and CLIP ranks them by how well they fit. No training a
 
 ## Example
 
-A photo of a blue and red betta fish, scored on the live site:
+A photo of a blue and red betta fish, compared with five labels:
 
 | Label | Score |
 |---|---|
@@ -44,6 +47,25 @@ A photo of a blue and red betta fish, scored on the live site:
 
 The model is sure it is a fish (96.7% across both fish labels) but only just prefers the right one.
 Scores are relative to the labels supplied, so the choice of labels matters as much as the photo.
+
+## Evaluation
+
+The guess checker was tested on 81 photos from
+[ImageNet sample images](https://github.com/EliSchwartz/imagenet-sample-images), one per class. Cut-offs
+were chosen on 41 photos. These are the results on the other 40:
+
+| Label given | Yes | Not sure | No | Total |
+|---|---|---|---|---|
+| Correct ("a cat" for a cat) | 59 | 6 | 0 | 65 |
+| Similar but wrong ("a dog" for a wolf) | 3 | 14 | 64 | 81 |
+| Clearly wrong ("a bus" for a cat) | 0 | 1 | 159 | 160 |
+
+This is a small test. Categories and synonyms were written by hand and refined after seeing results from
+all 81 photos, so expect somewhat lower numbers on new photos.
+
+**People.** CLIP can make offensive mistakes about people, so the app does not rate them. When it detects a
+person it says so, and only checks everyday objects such as clothing. It recognised people in 15 of 18 test
+photos and wrongly saw a person in 1 of 81 others.
 
 ## Architecture
 
@@ -64,7 +86,8 @@ flowchart LR
 |---|---|---|
 | Dashboard | `web/public/index.html`, `app.js`, `style.css` | Photo, camera and label input, results, ratings and totals |
 | Model | `web/public/model.js` | Load CLIP and create embeddings on a background thread |
-| Scoring | `web/public/maths.js` | Softmax, crop layout, light map and headlines |
+| Scoring | `web/public/maths.js` | Guess checker, softmax, light map and headlines |
+| Everyday things | `web/public/things.js` | The 326 things, categories and synonyms |
 | Visuals | `web/public/spotlight.js`, `card.js` | Spotlight animation and result card |
 | Worker | `web/worker.js` | Load the text and image halves separately | Labels can change without rerunning the photo | Two model files instead of one |
 | Serve model files, validate results, query the database |
@@ -159,7 +182,8 @@ curl -H "X-API-Key: YOUR_KEY" \
 ## Limitations
 
 - Scores rank the supplied labels against each other. They are not calibrated probabilities.
-- Accuracy has not been measured on a benchmark. The dashboard's accuracy figure comes from user ratings.
+- The guess checker has only been tested on 81 photos. The dashboard's accuracy figure comes from user ratings.
+- It can only suggest things on its list of 326.
 - Results are submitted by the browser, so the public totals can be manipulated.
 - The Spotlight shows a rough area, not an outline. Its "seen" threshold was set on 15 phrases across
   three photos, so it will sometimes be wrong.
@@ -168,7 +192,7 @@ curl -H "X-API-Key: YOUR_KEY" \
 
 ## Roadmap
 
-- Measure accuracy on a labelled test set, including easily confused classes
+- Evaluate on a larger public dataset, including easily confused classes
 - Compare 8-bit and full-precision scores
 - Search a personal photo library by text
 
