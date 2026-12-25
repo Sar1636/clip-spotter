@@ -198,7 +198,7 @@ async function spot() {
   try {
     const answer = await ask("score", { ...photoInput(), labels: all }, (p) => ($("go").textContent = describe(p)));
     if (!answer || photo?.key !== key) return;
-    if ($("guessFirst").checked && all.length > 1) askForGuess(all, answer, key);
+    if ($("guessFirst").checked && all.length > 1 && answer.check.answer !== "person") askForGuess(all, answer, key);
     else reveal(answer);
   } catch (error) {
     $("error").textContent = error.message;
@@ -236,17 +236,19 @@ function reveal(answer, agree = "") {
   $("share").hidden = false;
   editing = true;
   bringIntoView($("result"));
-  save(answer.results, answer.model_ms); // the answer is already on screen, so don't wait for this
+  $("share").hidden = answer.check.answer === "person";
+  if (answer.check.answer !== "person") save(answer.results, answer.model_ms); // the answer is already on screen, so don't wait for this
 }
 
 const words = ({ results, check, asked, alone }) => verdict(results, check, asked, alone);
 function draw(answer) {
   shown = answer;
-  const { results } = answer, { headline, note, close, wrong } = words(answer);
+  const { results } = answer, { headline, note, close, wrong, person } = words(answer);
   if ($("answer").textContent !== headline) $("answer").textContent = headline;
   $("note").textContent = note;
   $("scores").classList.toggle("close", !!close);
   $("result").classList.toggle("wrong", !!wrong);
+  $("scores").hidden = !!person; // people aren't scored
   const rows = new Map([...$("scores").children].map((li) => [li.dataset.label, li]));
   $("scores").replaceChildren(...results.map(({ label, score }) => {
     let li = rows.get(label);

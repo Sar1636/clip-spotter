@@ -71,11 +71,14 @@ test("it doesn't claim a wrong answer when it recognises nothing", () => {
   assert.equal(ask("a goat", 17, { "a cat": 21, "a goat": 17 }).answer, "maybe");
 });
 
-test("people are never described as animals or labelled", () => {
-  const person = { "a person": 25, "a pig": 26.5 };
-  assert.deepEqual(ask("a goat", 20, person), { answer: "no", better: "a person" });
-  assert.equal(ask("a criminal", 27, person).answer, "maybe");
-  assert.equal(ask("a woman", 24, person).answer, "yes");
+test("people are never described as animals, rated or labelled", () => {
+  const things = photoOf({ "a pig": 26.5, "a dress": 26, "a person": 22 });
+  const about = (label, score) => judge(label, score, things, 20, 25.5).answer;
+  for (const label of ["a goat", "a pig", "a criminal", "a doctor", "a beautiful woman", "an animal"]) assert.equal(about(label, 30), "person", label);
+  assert.equal(about("a person", 22), "yes");
+  assert.equal(about("a dress", 26), "yes");
+  assert.equal(about("a red dress", 27), "yes");
+  assert.equal(verdict(results(["a criminal", 1]), { answer: "person" }, "a criminal", true).headline, "I see a person");
 });
 
 test("headlines for one guess", () => {

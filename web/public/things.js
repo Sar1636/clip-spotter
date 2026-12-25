@@ -40,7 +40,7 @@ const groups = {
   reptile: "lizard, iguana, chameleon, snake, crocodile, turtle, dinosaur",
   mammal: "cat, dog, puppy, horse, cow, sheep, goat, pig, donkey, camel, llama, deer, elephant, giraffe, zebra, lion, tiger, leopard, cheetah, lynx, bear, polar bear, panda, wolf, fox, rabbit, squirrel, hamster, mouse, hedgehog, raccoon, skunk, beaver, otter, bat, kangaroo, koala, sloth, hippopotamus, rhinoceros, seal, dolphin, whale",
   pet: "cat, dog, puppy, rabbit, hamster, mouse, fish, goldfish, betta fish, bird, parrot, turtle, lizard",
-  person: "group of people", people: "person, group of people", man: "person", woman: "person", boy: "person", girl: "person", child: "person", human: "person, group of people",
+  person: "group of people", people: "person, group of people", human: "person, group of people",
   flower: "rose, sunflower, daisy", tree: "palm tree",
   plant: "flower, rose, sunflower, daisy, tree, palm tree, leaf, grass, cactus, potted plant",
   fruit: "apple, banana, orange, lemon, strawberry, grapes, pineapple, watermelon, coconut, mango, pomegranate, avocado, tomato",
@@ -53,6 +53,7 @@ const groups = {
   mountain: "volcano",
   landscape: "beach, mountain, volcano, desert, forest, lake, river, waterfall, sea, sky, clouds, sunset, snow, field, garden, road",
   room: "kitchen, bedroom, bathroom, living room, office, classroom, library, restaurant",
+  bread: "bagel, pretzel, sandwich", seafood: "crab, lobster, shrimp, fish, octopus",
   furniture: "chair, sofa, table, bed, bookshelf, lamp", clock: "wristwatch", watch: "wristwatch",
   computer: "laptop, computer keyboard, computer mouse", keyboard: "computer keyboard", phone: "mobile phone", bag: "backpack, handbag, suitcase",
   electronics: "laptop, computer keyboard, computer mouse, mobile phone, television, camera, headphones, loudspeaker, remote control, printer",
@@ -72,3 +73,7 @@ export const SAME = {
   tv: "television", cellphone: "mobile phone", smartphone: "mobile phone", couch: "sofa", burger: "hamburger", espresso: "cup of coffee", "soccer ball": "football",
   hippo: "hippopotamus", rhino: "rhinoceros", ocean: "sea", trainers: "shoe", sneaker: "shoe", fridge: "refrigerator", watch: "wristwatch", bull: "cow", ram: "sheep", hog: "pig", mug: "cup", donut: "doughnut",
 };
+
+// Ways of asking whether a photo shows people. CLIP often notices the clothes but not the person.
+export const PERSON = ["a person", "a group of people", "a man", "a woman", "a child", "a person wearing clothes",
+  "the face of a person", "a man wearing a costume", "a woman wearing a dress", "people at an event"];

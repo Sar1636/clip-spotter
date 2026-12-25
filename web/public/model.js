@@ -7,7 +7,7 @@ import {
   AutoImageProcessor, AutoTokenizer, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage, env,
 } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
 import { NEUTRAL, dot, findSpot, judge, sameThing, softmax, windowsFor } from "./maths.js";
-import { THINGS } from "./things.js";
+import { PERSON, THINGS } from "./things.js";
 
 // Get the model files through our own Worker (see modelFile in worker.js).
 env.allowLocalModels = false;
@@ -106,7 +106,8 @@ async function score(picture, labels, report) {
   const own = (await readTexts(labels)).map(like);
   const neutral = (await readTexts(NEUTRAL)).map(like).reduce((a, b) => a + b, 0) / NEUTRAL.length;
   const top = own.indexOf(Math.max(...own));
-  const check = judge(labels[top], own[top], everyday, neutral);
+  const person = Math.max(...(await readTexts(PERSON)).map(like));
+  const check = judge(labels[top], own[top], everyday, neutral, person);
 
   // One label has nothing to compete with, so put it beside the closest everyday things.
   const names = [...labels], scores = [...own];

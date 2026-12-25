@@ -84,33 +84,39 @@ export function knownAs(label) {
 }
 export const sameThing = (a, b) => bare(a) === bare(b) || (knownAs(a) !== null && knownAs(a) === knownAs(b));
 const PEOPLE = ["person", "group of people"];
-const OPEN = /\b(scene|mood|feeling|vibe|style|photo|picture|image|day|night|party|colou?rs?|something|anything)\b/i;
+const OPEN = /\b(scene|mood|feeling|vibe|style|photo|picture|image|day|night|party|colou?rs?|something|anything|object|thing|item)\b/i;
 
 /**
  * Does one label fit the photo by itself? Compares it with everyday things.
  * score: the label's similarity. things: the similarity of each of THINGS. neutral: the average
- * similarity of the neutral words. The cut-offs were chosen on 41 labelled photos and checked on 40 others.
- * Returns { answer: "yes" | "no" | "maybe" | "open", better } where better is what fits best instead.
+ * similarity of the neutral words. person: the best similarity of the PERSON phrases.
+ * The cut-offs were chosen on 41 labelled photos and checked on 40 others.
+ * Returns { answer, better }: "yes", "no" or "maybe", with what fits best instead; "open" for labels
+ * that can't be called wrong; or "person" when the photo shows people and the label is about them.
  */
-export function judge(label, score, things, neutral) {
+export function judge(label, score, things, neutral, person = -Infinity) {
   const name = knownAs(label), inside = GROUPS[name] ?? new Set();
-  const ranked = NAMES.map((n, i) => ({ n, thing: THINGS[i], score: things[i] })).sort((a, b) => b.score - a.score);
-  // A person is never described as an animal or an object when "person" is a close match too.
-  const person = ranked.find((r) => PEOPLE.includes(r.n));
-  if (person.score > ranked[0].score - 3) ranked.unshift(...ranked.splice(ranked.indexOf(person), 1));
+  const ranked = NAMES.map((n, i) => ({ n, thing: THINGS[i], score: things[i] }))
+    .filter((r) => !PEOPLE.includes(r.n)).sort((a, b) => b.score - a.score);
+  const people = Math.max(person, ...PEOPLE.map((n) => things[NAMES.indexOf(n)]));
+  if (people > ranked[0].score - 2) {
+    // Only everyday objects, such as "a red hat", are checked in photos of people. Models like
+    // CLIP can't say anything fair or reliable about the people themselves.
+    if (PEOPLE.includes(name) || GROUPS[name]?.has("person")) return { answer: "yes" };
+    const kind = name ?? knownAs(label.trim().split(/\s+/).at(-1));
+    if (!kind || kind === "animal" || GROUPS.animal.has(kind) || !NAMES.includes(kind)) return { answer: "person" };
+  }
   const best = ranked[0];
-  const isPerson = PEOPLE.includes(best.n);
-
-  if (name && (best.n === name || inside.has(best.n) || (isPerson && PEOPLE.includes(name)))) return { answer: "yes" };
+  if (name && (best.n === name || inside.has(best.n))) return { answer: "yes" };
   if (!name && OPEN.test(label)) return { answer: "open" };
   // Something broader than the label ("a bird" for "a parrot") doesn't count against it.
   const rival = ranked.find((r) => !(name && GROUPS[r.n]?.has(name)) && r.n !== name);
-  const members = ranked.filter((r) => r.n === name || inside.has(r.n));
-  const own = Math.max(score, members[0]?.score ?? -Infinity);
+  const own = Math.max(score, ...ranked.filter((r) => r.n === name || inside.has(r.n)).map((r) => r.score));
   const gap = own - rival.score;
   const [yes, no] = name ? [-0.7, -2.5] : [-2.5, -4];
-  const answer = gap >= yes && !isPerson ? "yes" : gap <= no && rival.score - neutral >= 2 ? "no" : "maybe";
-  return answer === "yes" ? { answer } : { answer, better: rival.thing };
+  if (gap >= yes) return { answer: "yes" };
+  const indoors = GROUPS.room.has(rival.n) && (name === "furniture" || GROUPS.furniture.has(name)); // a sofa in a bedroom
+  return { answer: gap <= no && rival.score - neutral >= 2 && !indoors ? "no" : "maybe", better: rival.thing };
 }
 
 const say = (label) => {
@@ -121,6 +127,7 @@ const say = (label) => {
 /** The headline for a set of results, best first. check is what judge() said about the top label. */
 export function verdict(results, check = { answer: "open" }, asked = results[0].label, alone = false) {
   const label = say(asked), { answer, better } = check;
+  if (answer === "person") return { headline: "I see a person", note: "I only check objects in photos of people, not the people themselves.", person: true };
   if (alone) {
     if (answer === "yes") return { headline: `Yes, that looks like ${label}`, note: "" };
     if (answer === "no") return { headline: `No, that doesn't look like ${label}`, note: `It looks more like ${better}.`, wrong: true };
