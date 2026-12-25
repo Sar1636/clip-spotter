@@ -1,0 +1,31 @@
+name: Extract evaluation data
+on:
+  push:
+    branches: [eval-run]
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: eval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund && npm --prefix ../web ci --no-audit --no-fund
+      - name: Get the photos
+        run: |
+          mkdir -p data
+          git clone -q --depth 1 https://github.com/EliSchwartz/imagenet-sample-images data/imagenet
+          curl -sSfL --retry 4 -o a.zip http://images.cocodataset.org/annotations/annotations_trainval2017.zip
+          unzip -q a.zip annotations/instances_val2017.json -d data
+          python3 prepare.py
+      - run: node extract.mjs
+      - name: Keep the results on their own branch
+        run: |
+          cd out && cp ../../web/public/words.js . && git init -q -b eval-data && git add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Evaluation data from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" eval-data

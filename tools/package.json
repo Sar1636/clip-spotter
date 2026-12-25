@@ -1,0 +1,7 @@
+{
+  "name": "clip-spotter-tools",
+  "private": true,
+  "type": "module",
+  "scripts": { "words": "node build-words.mjs" },
+  "dependencies": { "wordnet-db": "^3.1.14" }
+}
