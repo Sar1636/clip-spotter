@@ -1,96 +1,159 @@
-# Describe it and I'll spot it
+# CLIP Spotter: describe it and I'll spot it
 
-**Try it live: [spot-it.t-shele.workers.dev](https://spot-it.t-shele.workers.dev)**
+[![Test](https://github.com/Sar1636/clip-spotter/actions/workflows/test.yml/badge.svg)](https://github.com/Sar1636/clip-spotter/actions/workflows/test.yml)
 
-Upload a photo, type any labels you like, and CLIP says which one fits best.
-It runs on free plans, and photos never leave the visitor's device.
+A zero-shot image classifier that runs entirely in the browser. Upload a photo, write your own
+labels in plain English, and CLIP ranks them by how well they fit. No training and no fixed classes.
 
+**Live demo: [spot-it.t-shele.workers.dev](https://spot-it.t-shele.workers.dev)**
+
+## Highlights
+
+- **Private by design.** Inference happens on the visitor's device. The photo is never uploaded.
+- **No model server.** Compressed CLIP ViT-B/32 runs in WebAssembly on a background thread.
+- **Feedback loop.** Scores and user ratings are stored in PostgreSQL and summarised on the dashboard.
+- **Continuous deployment.** Every push is tested, and every push to `main` goes live.
+- **Runs on free plans.** Cloudflare Workers, Neon and GitHub Actions.
+
+## Example
+
+A photo of a blue and red betta fish, scored on the live site:
+
+| Label | Score |
+|---|---|
+| a betta fish | 52.3% |
+| a goldfish | 44.4% |
+| a parrot | 2.3% |
+| a flower | 0.7% |
+| something else | 0.3% |
+
+The model is sure it is a fish (96.7% across both fish labels) but only just prefers the right one.
+Scores are relative to the labels supplied, so the choice of labels matters as much as the photo.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Browser
+        UI[Dashboard] -->|photo and labels| M[CLIP in a Web Worker]
+        M -->|scores| UI
+    end
+    HF[Hugging Face] -->|model files| W[Cloudflare Worker]
+    W -->|model files| M
+    UI -->|labels and scores only| W
+    W <-->|SQL over HTTPS| DB[(Neon PostgreSQL)]
+    GH[GitHub main] -->|deploy| W
 ```
-GitHub --(every push to main)--> Cloudflare Worker --> dashboard
-Visitor's browser: runs CLIP on the photo
-        | labels and scores only
-        v
-Cloudflare Worker --> PostgreSQL on Neon
-```
 
-| Component | File | Job |
+| Component | Location | Responsibility |
 |---|---|---|
-| 1. Model | `web/public/model.js` | Run CLIP in the browser |
-| 2. Dashboard | `web/public/index.html`, `app.js`, `style.css` | The page people use |
-| 3. Worker | `web/worker.js` | Pass on the model files, check the scores and save them |
-| 4. Database | `api/schema.sql` | One table of results on Neon |
-| 5. Tests | `web/tests`, `.github/workflows` | Run on every push |
+| Dashboard | `web/public/index.html`, `app.js`, `style.css` | Photo and label input, results, ratings and totals |
+| Model | `web/public/model.js` | Load CLIP and score the photo |
+| Worker | `web/worker.js` | Serve model files, validate results, query the database |
+| Database | `api/schema.sql` | One table of predictions and ratings |
+| Python API | `api/` | Optional FastAPI service with the full model |
+| CI | `.github/workflows/test.yml` | Test the Worker and API against PostgreSQL |
 
-## Put it online
+**Stack:** JavaScript, Transformers.js, ONNX Runtime Web, Cloudflare Workers, Neon PostgreSQL,
+Python, FastAPI, PyTorch, GitHub Actions.
 
-**1. Neon.** Create a project, open the **SQL Editor** and run everything in `api/schema.sql`.
-Click **Connect** and copy the connection string. It contains a password, so keep it private.
+## Design decisions
 
-**2. Cloudflare.** Open **Workers & Pages**, create a Worker by importing this repository, and use:
+| Decision | Reason | Trade-off |
+|---|---|---|
+| Run the model in the browser | No server cost, and photos stay private | The first visit downloads about 160 MB |
+| Use 8-bit weights | 154 MB instead of 606 MB | Scores can differ slightly from the full model |
+| Serve model files through the Worker | Direct browser requests to Hugging Face were blocked by CORS | Model downloads count as Worker requests |
+| Pin the model to one commit | The same model for every visitor | Upgrades are manual |
+| Query Neon from the Worker | The database password never reaches the browser | Results depend on the database being awake |
 
-| Setting | Value |
-|---|---|
-| Name | `spot-it` (must match `web/wrangler.jsonc`) |
-| Production branch | `main` |
-| Root directory | `web` |
-| Build command | leave empty |
-| Deploy command | `npx wrangler deploy` |
+## Security and privacy
 
-**3. The secret.** After the first deploy, open the Worker's **Settings > Variables and Secrets**.
-Add `DATABASE_URL`, paste the Neon string and tick **Secret**. A plain text variable is removed
-by the next deploy. Add it there, not in the build settings.
+- The database connection string is an encrypted Worker secret and is not in this repository.
+- The Worker accepts posts from the dashboard's own origin only, limits their size and validates every field.
+- SQL queries are parameterised, and requests are rate limited per visitor.
+- Labels, scores and ratings are stored. Photos are not. Labels are never shown to other visitors.
 
-**4. Check.** Open the `workers.dev` address, spot a photo and rate the answer. The totals go up,
-and `SELECT * FROM predictions;` in Neon shows the row.
+## Run locally
 
-From then on, every push to `main` updates the site.
-
-## If something goes wrong
-
-| What you see | Fix |
-|---|---|
-| Answers appear, but no totals or Yes/No buttons | Check that `DATABASE_URL` is there and is a secret and that the table exists, then read the Worker's logs |
-| "The model couldn't run" | Check the connection, or try a newer browser or a computer. Then look in the Worker's logs for "Hugging Face answered" |
-| The Cloudflare build fails | Check that the name is `spot-it` and the root directory is `web` |
-| A password was pushed to GitHub | Reset it in Neon. Deleting the file isn't enough |
-
-## Good to know
-
-- The first visit downloads about 160 MB. The browser normally keeps it for next time.
-- This is the compressed version of CLIP, so scores can differ a little from the full model.
-- Scores only compare the labels given. A high score doesn't prove that a label is right.
-- Scores come from visitors' browsers, so someone could send made-up ones. Treat the totals as a demo.
-- Don't use this to identify people or to make decisions about them.
-
-## Work on the dashboard locally
+Requires Node.js 22 or newer.
 
 ```bash
-cd web
+git clone https://github.com/Sar1636/clip-spotter.git
+cd clip-spotter/web
 npm install
-cp .dev.vars.example .dev.vars     # Windows: copy .dev.vars.example .dev.vars
 npm run dev
 ```
 
-Put a Neon string in `.dev.vars` to save results, or leave it empty. Git ignores that file.
+The dashboard works without a database. To save results, copy `.dev.vars.example` to `.dev.vars`
+and set `DATABASE_URL` to a Neon connection string. Git ignores that file.
 
-## The API version (optional)
+### Tests
 
-`api/` holds a separate Python version: the full CLIP model behind a FastAPI endpoint with a
-secret key, rate limits and a queue. The live site doesn't use it. To run it:
+The save and stats tests need an empty PostgreSQL database. Without one, they are skipped.
+**The Worker tests replace the `predictions` table, so never point them at real data.**
+
+```bash
+cd web
+TEST_DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres npm test
+```
+
+## Deploy your own
+
+1. **Neon:** create a project and run `api/schema.sql` in the SQL Editor. Copy the connection string.
+2. **Cloudflare:** in **Workers & Pages**, import the repository. Set the name to `spot-it`, the path to
+   `web` and the deploy command to `npx wrangler deploy`. Leave the build command empty.
+3. **Secret:** in the Worker's **Settings**, add the runtime variable `DATABASE_URL` and tick **Secret**.
+   Plain text variables are removed by the next deploy.
+4. **Address:** under **Domains**, enable the production `workers.dev` URL.
+
+<details>
+<summary>Troubleshooting</summary>
+
+| Symptom | Fix |
+|---|---|
+| Scores appear, but no totals or rating buttons | Check that `DATABASE_URL` exists as a secret and that the table was created |
+| "The model couldn't run" | Try a current desktop browser, then look for "Hugging Face answered" in the Worker's logs |
+| The Cloudflare build fails | Check that the name is `spot-it` and the path is `web` |
+
+</details>
+
+## Python API (optional)
+
+`api/` serves the full-precision model behind a FastAPI endpoint with key authentication, per-client
+rate limits and a bounded inference queue. The live site does not use it.
 
 ```bash
 cd api
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # then set MODEL_API_KEY to a long random value
+cp .env.example .env               # set MODEL_API_KEY (32 characters or more)
 uvicorn app.main:app --port 8000
 ```
 
 ```bash
-curl -H "X-API-Key: YOUR_KEY" -F "image=@photo.jpg" -F "labels=a cat,a dog" http://127.0.0.1:8000/classify
+curl -H "X-API-Key: YOUR_KEY" \
+     -F "image=@photo.jpg" -F "labels=a cat,a dog" \
+     http://127.0.0.1:8000/classify
 ```
 
-To let others call it while your computer is on, run
-`cloudflared tunnel --url http://localhost:8000` and share the address and key.
-Test it with `pip install -r requirements-dev.txt` and `python -m pytest`.
+## Limitations
+
+- Scores rank the supplied labels against each other. They are not calibrated probabilities.
+- Accuracy has not been measured on a benchmark. The dashboard's accuracy figure comes from user ratings.
+- Results are submitted by the browser, so the public totals can be manipulated.
+- Older phones may not have enough memory to run the model.
+- Not suitable for identifying people or for decisions that affect them.
+
+## Roadmap
+
+- Measure accuracy on a labelled test set, including easily confused classes
+- Compare 8-bit and full-precision scores
+- Search a personal photo library by text
+
+## Acknowledgements
+
+- [CLIP](https://github.com/openai/CLIP) by OpenAI
+- [Browser-ready CLIP weights](https://huggingface.co/Xenova/clip-vit-base-patch32) by Xenova
+- [Transformers.js](https://github.com/huggingface/transformers.js) by Hugging Face
