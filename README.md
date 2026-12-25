@@ -1,5 +1,7 @@
 # Describe it and I'll spot it
 
+**Try it live: [spot-it.t-shele.workers.dev](https://spot-it.t-shele.workers.dev)**
+
 Upload a photo, type any labels you like, and CLIP says which one fits best.
 It runs on free plans, and photos never leave the visitor's device.
 
@@ -35,8 +37,8 @@ Click **Connect** and copy the connection string. It contains a password, so kee
 | Deploy command | `npx wrangler deploy` |
 
 **3. The secret.** After the first deploy, open the Worker's **Settings > Variables and Secrets**.
-Add a **Secret** named `DATABASE_URL` and paste the Neon string. Add it there, not in the
-build settings.
+Add `DATABASE_URL`, paste the Neon string and tick **Secret**. A plain text variable is removed
+by the next deploy. Add it there, not in the build settings.
 
 **4. Check.** Open the `workers.dev` address, spot a photo and rate the answer. The totals go up,
 and `SELECT * FROM predictions;` in Neon shows the row.
@@ -47,7 +49,7 @@ From then on, every push to `main` updates the site.
 
 | What you see | Fix |
 |---|---|
-| Answers appear, but no totals or Yes/No buttons | Check the `DATABASE_URL` secret and that the table exists, then read the Worker's logs |
+| Answers appear, but no totals or Yes/No buttons | Check that `DATABASE_URL` is there and is a secret and that the table exists, then read the Worker's logs |
 | "The model couldn't run" | Check the connection, or try a newer browser or a computer. Then look in the Worker's logs for "Hugging Face answered" |
 | The Cloudflare build fails | Check that the name is `spot-it` and the root directory is `web` |
 | A password was pushed to GitHub | Reset it in Neon. Deleting the file isn't enough |
