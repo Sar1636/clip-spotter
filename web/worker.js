@@ -4,6 +4,9 @@ import { neon } from "@neondatabase/serverless";
 
 const MAX_BODY = 8 * 1024;
 const TIMEZONE = "Australia/Brisbane";
+// CLIP, fixed to one exact version. Only these files can be fetched through this Worker.
+const MODEL = "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/";
+const MODEL_FILES = ["config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "onnx/model_quantized.onnx"];
 const reply = (status, data) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (status, detail) => reply(status, { detail });
@@ -56,9 +59,32 @@ async function stats(sql) {
   return reply(200, { ...totals[0], days });
 }
 
+/**
+ * Pass a model file from Hugging Face to the browser. Hugging Face doesn't let this
+ * site's pages read its files directly (CORS), but a Worker may.
+ */
+async function modelFile(name, range) {
+  if (!MODEL_FILES.includes(name)) return fail(404, "Not found.");
+  const headers = { "Accept-Encoding": "identity" };
+  if (range) headers.Range = range;
+  const source = await fetch(MODEL + name, { headers, cf: { cacheEverything: true, cacheTtlByStatus: { "200-299": 2592000, "300-599": 0 } } });
+  if (!source.ok) {
+    console.error("Hugging Face answered", source.status, "for", name);
+    return fail(502, "The model couldn't be downloaded. Try again soon.");
+  }
+  const out = new Headers({ "Cache-Control": "public, max-age=31536000, immutable" });
+  for (const h of ["Content-Type", "Content-Range", "Accept-Ranges", "ETag"])
+    if (source.headers.has(h)) out.set(h, source.headers.get(h));
+  if (!source.headers.has("Content-Encoding") && source.headers.has("Content-Length"))
+    out.set("Content-Length", source.headers.get("Content-Length")); // lets the page show progress
+  return new Response(source.body, { status: source.status, headers: out });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
+    if (request.method === "GET" && pathname.startsWith("/api/model/"))
+      return modelFile(pathname.slice("/api/model/".length), request.headers.get("Range"));
     const rating = pathname.match(/^\/api\/predictions\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/rating$/);
     const route = `${request.method} ${rating ? "/rating" : pathname}`;
     if (!["GET /api/stats", "POST /api/results", "POST /rating"].includes(route)) return fail(404, "Not found.");
