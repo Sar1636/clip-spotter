@@ -2,36 +2,53 @@
 
 [![Test](https://github.com/Sar1636/clip-spotter/actions/workflows/test.yml/badge.svg)](https://github.com/Sar1636/clip-spotter/actions/workflows/test.yml)
 
-A zero-shot image classifier that runs entirely in the browser. Upload a photo, say what you think it
-is, and CLIP tells you whether you are right. Call a cat a goat and it answers: "No, that doesn't look
-like a goat. It looks more like a cat." Or give it several labels to compare. No training needed.
+Upload a photo and say what you think it is. The app tells you whether you are right, how sure it is and
+what the photo looks like instead. Everything runs in the browser, so photos never leave the device.
 
-**Live demo: [spot-it.t-shele.workers.dev](https://spot-it.t-shele.workers.dev)**
+**[Try it live](https://spot-it.t-shele.workers.dev)** · [Results](#evaluation) · [How it works](#architecture) · [Run it yourself](#run-locally) · [Limitations](#limitations)
 
-## Highlights
+![The app confirming a cup of coffee and outlining the spoon in the photo](docs/screenshot.jpg)
 
-- **Private by design.** Inference happens on the visitor's device. The photo is never uploaded.
-- **No model server.** Compressed CLIP ViT-B/32 runs in WebAssembly on a background thread.
-- **Spotlight.** Type a phrase such as "a spoon" and it draws round the best match and dims the rest.
-- **Live labels.** Photo and text embeddings are cached, so scores update as labels change.
-- **Checks a guess.** Each label gets its own chance of being right, judged against 1,846 everyday things.
-- **Honest uncertainty.** It can say no, not sure or too close to call, and its confidence has been measured.
-- **Feedback loop.** Scores and user ratings are stored in PostgreSQL and summarised on the dashboard.
-- **Continuous deployment.** Every push is tested, and every push to `main` goes live.
-- **Runs on free plans.** Cloudflare Workers, Neon and GitHub Actions.
+## Try it
+
+1. Choose a photo, use the camera or pick a sample. The first visit downloads the model, about 90 MB.
+2. Type one guess to have it checked, or several to compare.
+3. Type something under **Put the spotlight on** to have it outlined in the photo.
+
+Some answers from the live site:
+
+| Photo | Guess | Answer |
+|---|---|---|
+| Cat | goat | No, that doesn't look like a goat. It looks more like a tabby. |
+| Goldfish | lizard | No, that doesn't look like a lizard. It looks more like a goldfish. |
+| Coffee | cup of coffee | Yes, that looks like a cup of coffee. I'm about 84% sure. |
+
+## Results at a glance
+
+Measured on more than 750 photos that were not used for tuning. [Full results](#evaluation).
+
+| Question | Result |
+|---|---|
+| Does it accept right guesses? | 83% of the time |
+| Does it accept clearly wrong ones, such as "a bus" for a cat? | Less than 1% of the time |
+| Does it accept look-alikes, such as "a wolf" for a dog? | 11% of the time |
+| When it is over 90% sure, is it right? | 98% of the time |
 
 ## Features
 
 | Feature | How it works |
 |---|---|
-| Spotlight | Scores overlapping crops against the phrase, then SlimSAM outlines the best match |
-| Live label playground | Reuses the photo's embedding, so only new label text is processed |
-| Guess checker | Compares the label with 1,846 things, using WordNet so "an animal" is right for a cat |
-| Too close to call | Shown when two unrelated labels both fit, within 10 percentage points |
-| Guess first | Visitors choose an answer before the model's result is revealed |
+| Guess checker | Gives each label its own chance of being right, judged against 1,846 things. WordNet tells it that "an animal" is right for a cat |
+| Honest answers | Can say no, not sure or too close to call |
+| Spotlight | Scores overlapping crops against a phrase, then SlimSAM outlines the best match |
+| Live labels | Reuses the photo's embedding, so results update as labels change |
 | Live camera | Scores camera frames continuously. Frames are not stored or sent |
-| Result card | Draws a 1200 x 630 image on the device to save or share |
-| Sample photos | Three openly licensed photos for a quick try |
+| Guess first | Visitors choose an answer before the model's is revealed |
+| Result card | Draws an image on the device to save or share |
+| Dashboard | Totals and ratings from all visitors, stored in PostgreSQL |
+
+It runs on the free plans of Cloudflare Workers, Neon and GitHub Actions. Every push is tested, and every
+push to `main` goes live.
 
 ## Evaluation
 
@@ -118,6 +135,7 @@ Python, FastAPI, PyTorch, GitHub Actions.
 | Compress the image half to 8 bits | 89 MB, and as accurate as the other compressed versions tested | Slightly different numbers from the original |
 | Ship the word list as numbers | Uncompressed accuracy without the download | Changing the list means rebuilding `words.bin` |
 | Load the outline model on first use | Most visits never need it | The first spotlight takes longer |
+| Load the text half only for unlisted words | Most guesses are on the list | The first such word downloads another 73 MB |
 | Serve model files through the Worker | Direct browser requests to Hugging Face were blocked by CORS | Model downloads count as Worker requests |
 | Pin the model to one commit | The same model for every visitor | Upgrades are manual |
 | Query Neon from the Worker | The database password never reaches the browser | Results depend on the database being awake |
@@ -173,6 +191,7 @@ TEST_DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres npm test
 | Symptom | Fix |
 |---|---|
 | Scores appear, but no totals or rating buttons | Check that `DATABASE_URL` exists as a secret and that the table was created |
+| Everything works, but the `visitor` column is missing | Run `api/schema.sql` again. Daily limits are off until then |
 | "The model couldn't run" | Try a current desktop browser, then look for "Hugging Face answered" in the Worker's logs |
 | The Cloudflare build fails | Check that the name is `spot-it` and the path is `web` |
 
