@@ -1,6 +1,6 @@
 // Runs in the browser: turn every test photo and word into CLIP's numbers with the site's own code.
 import { load, look, middle, readTexts } from "/clip.js";
-import { windowsFor } from "/maths.js";
+import { NEUTRAL, PERSON, windowsFor } from "/maths.js";
 import { NAMES, THINGS } from "/words.js";
 
 const save = (name, data) => fetch("/save/" + name, { method: "POST", body: data });
@@ -11,6 +11,13 @@ const mine = (list) => list.map((item, i) => [item, i]).filter(([, i]) => i % la
 
 async function run() {
   await load();
+  if (lane === 0) {
+    const phrases = [...NEUTRAL, ...PERSON, "a man wearing sunglasses", "a sports player", "a person's body", "a crowd", "a portrait of a person", "a person from behind",
+      "a texture", "a blurry photo", "an object", "a scene", "nothing in particular", "a random photo"];
+    const numbers = await readTexts([...new Set(phrases)]);
+    await save("extra.json", JSON.stringify([...new Set(phrases)].map((t, i) => [t, [...numbers[i]]])));
+  }
+  if (new URLSearchParams(location.search).has("words")) return;
   const photos = await (await fetch("/data/photos.json")).json();
   const log = (text) => console.log(`lane ${lane}: ${text}`);
 

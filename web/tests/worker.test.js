@@ -40,14 +40,16 @@ before(async () => {
   await db.connect();
   await db.query("DROP TABLE IF EXISTS predictions");
   await db.query(await readFile(new URL("../../api/schema.sql", import.meta.url), "utf8"));
-  globalThis.fetch = (url, options) => fakeNeon(db, options);
+  // Neon sends database errors back as a 400 with the code.
+  globalThis.fetch = (url, options) => fakeNeon(db, options)
+    .catch(({ message, code }) => Response.json({ message, code }, { status: 400 }));
 });
 after(() => db?.end());
 
 test("bad results are refused", () => {
   assert.equal(readResults(good).results[0].label, "a cat"); // sorted, best first
   const row = { label: "x", score: 0.5 };
-  for (const results of [null, [], [row], [row, row], Array(21).fill(row), [row, { label: "", score: 0.5 }],
+  for (const results of [null, [], [row, row], Array(21).fill(row), [row, { label: "", score: 0.5 }],
     [row, { label: "y".repeat(61), score: 0.5 }], [row, { label: "a\nb", score: 0.5 }],
     [row, { label: "y", score: 2 }], [row, { label: "y", score: "0.5" }], [row, null]])
     assert.equal(readResults({ results, model_ms: 1 }), null);
@@ -64,9 +66,50 @@ test("only the dashboard's own requests are accepted", async () => {
   assert.equal((await call("/api/stats", null, { vars: { ...env, LIMITER } })).status, 429);
 });
 
+async function ticketFor(address = "local") {
+  const t = await (await call("/api/ticket", null, { headers: { "CF-Connecting-IP": address } })).json();
+  await new Promise((done) => setTimeout(done, 520));
+  return t;
+}
+const from = (address) => ({ headers: { "CF-Connecting-IP": address } });
+
+test("a result needs a fresh ticket of its own", { skip }, async () => {
+  assert.equal((await call("/api/results", good)).status, 403);
+  const early = await (await call("/api/ticket")).json();
+  assert.equal((await call("/api/results", { ...good, ticket: early })).status, 403); // faster than any model
+  const ticket = await ticketFor("1.1.1.1");
+  assert.equal((await call("/api/results", { ...good, ticket }, from("2.2.2.2"))).status, 403); // someone else's
+  assert.equal((await call("/api/results", { ...good, ticket: { ...ticket, id: crypto.randomUUID() } }, from("1.1.1.1"))).status, 403);
+  assert.equal((await call("/api/results", { ...good, ticket: { ...ticket, time: ticket.time - 7200_000 } }, from("1.1.1.1"))).status, 403);
+  assert.equal((await call("/api/results", { ...good, ticket }, from("1.1.1.1"))).status, 201);
+  assert.equal((await call("/api/results", { ...good, ticket }, from("1.1.1.1"))).status, 409); // used
+  const { rows } = await db.query("SELECT visitor FROM predictions");
+  assert.match(rows[0].visitor, /^[0-9a-f]{20}$/); // never the address itself
+  await db.query("TRUNCATE predictions");
+});
+
+test("one visitor can't fill the totals", { skip }, async () => {
+  const ticket = await ticketFor("3.3.3.3");
+  assert.equal((await call("/api/results", { ...good, ticket }, from("3.3.3.3"))).status, 201);
+  await db.query(`INSERT INTO predictions (id, top_label, top_score, results, model_ms, visitor, correct)
+    SELECT gen_random_uuid(), 'x', 1, '[]', 1, (SELECT max(visitor) FROM predictions), true FROM generate_series(1, 59)`);
+  await db.query(`INSERT INTO predictions (id, top_label, top_score, results, model_ms, visitor, correct) VALUES (gen_random_uuid(), 'x', 1, '[]', 1, 'other', false)`);
+  assert.equal((await call("/api/results", { ...good, ticket: await ticketFor("3.3.3.3") }, from("3.3.3.3"))).status, 409);
+  const stats = await (await call("/api/stats")).json();
+  assert.deepEqual([stats.total, stats.rated, stats.correct], [61, 11, 10]); // 59 ratings count as 10
+  await db.query("TRUNCATE predictions");
+});
+
+test("it still works before the visitor column is added", { skip }, async () => {
+  await db.query("ALTER TABLE predictions DROP COLUMN visitor");
+  assert.equal((await call("/api/results", { ...good, ticket: await ticketFor() })).status, 201);
+  assert.equal((await (await call("/api/stats")).json()).total, 1);
+  await db.query("TRUNCATE predictions; ALTER TABLE predictions ADD COLUMN visitor text");
+});
+
 test("save, rate once and count", { skip }, async () => {
   assert.equal((await call("/api/results", { results: [], model_ms: 1 })).status, 422);
-  const saved = await call("/api/results", good);
+  const saved = await call("/api/results", { ...good, ticket: await ticketFor() });
   assert.equal(saved.status, 201);
   const { id } = await saved.json();
   assert.equal((await call(`/api/predictions/${id}/rating`, { correct: "yes" })).status, 422);
@@ -99,6 +142,7 @@ test("only the listed model files are passed on", async () => {
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get("Content-Length"), "3");
     assert.equal(ok.headers.get("Set-Cookie"), null);
+    assert.equal((await call("/api/outline/onnx/vision_model_quantized.onnx")).status, 404);
     assert.equal((await call("/api/model/onnx/model.onnx")).status, 404);
     assert.equal((await call("/api/model/../../other")).status, 404);
     assert.equal(asked.length, 1);

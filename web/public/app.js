@@ -60,7 +60,7 @@ function ask(job, input, onProgress, transfer = []) {
 const problem = () => new Error("The AI couldn't run. Check your connection, or try a newer browser or a computer.");
 const describe = ({ stage, percent }) =>
   stage === "download" ? `Downloading the AI… ${percent}%` : stage === "search" ? `Searching… ${percent}%`
-    : stage === "words" ? `Learning everyday words… ${percent}%` : "Looking…";
+    : stage === "reader" ? `Learning a new word… ${percent}%` : stage === "outline" ? "Drawing round it…" : "Looking…";
 const photoInput = () => {
   const input = { key: photo.key, blob: photo.sent ? undefined : photo.blob };
   photo.sent = true;
@@ -198,11 +198,12 @@ async function spot() {
   $("go").disabled = true;
   $("go").textContent = "Starting the AI…";
   const { key } = photo;
+  const ticket = api("/ticket").then((t) => ({ ...t, got: performance.now() }), () => null); // lets this one result be saved
   try {
     const answer = await ask("score", { ...photoInput(), labels: all }, (p) => ($("go").textContent = describe(p)));
     if (!answer || photo?.key !== key) return;
-    if ($("guessFirst").checked && all.length > 1 && answer.check.answer !== "person") askForGuess(all, answer, key);
-    else reveal(answer);
+    if ($("guessFirst").checked && all.length > 1 && answer.answer !== "person") askForGuess(all, answer, key, ticket);
+    else reveal(answer, ticket);
   } catch (error) {
     $("error").textContent = error.message;
   } finally {
@@ -213,7 +214,7 @@ async function spot() {
 $("form").onsubmit = (e) => { e.preventDefault(); spot(); };
 
 const tally = { agreed: 0, played: 0 };
-function askForGuess(all, answer, key) {
+function askForGuess(all, answer, key, ticket) {
   $("result").hidden = true;
   $("guesses").replaceChildren(...all.map((label) => button(label, () => {
     if (photo?.key !== key) return;
@@ -221,7 +222,7 @@ function askForGuess(all, answer, key) {
     const same = answer.results[0].label === label;
     tally.played++;
     if (same) tally.agreed++;
-    reveal(answer, `${same ? "You and the AI agree." : `You said ${label}. The AI disagrees.`} You've agreed ${tally.agreed} of ${tally.played} times.`);
+    reveal(answer, ticket, `${same ? "You and the AI agree." : `You said ${label}. The AI disagrees.`} You've agreed ${tally.agreed} of ${tally.played} times.`);
   })));
   $("guess").hidden = false;
   $("guesses").firstChild.focus({ preventScroll: true });
@@ -230,7 +231,7 @@ function askForGuess(all, answer, key) {
 const bringIntoView = (node) =>
   node.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
-function reveal(answer, agree = "") {
+function reveal(answer, ticket, agree = "") {
   $("guess").hidden = true;
   draw(answer);
   $("agree").textContent = agree;
@@ -239,14 +240,13 @@ function reveal(answer, agree = "") {
   $("share").hidden = false;
   editing = true;
   bringIntoView($("answer"));
-  $("share").hidden = answer.check.answer === "person";
-  if (answer.check.answer !== "person") save(answer.results, answer.model_ms); // the answer is already on screen, so don't wait for this
+  $("share").hidden = answer.answer === "person";
+  if (answer.answer !== "person") save(answer.results, answer.model_ms, ticket); // the answer is already on screen, so don't wait for this
 }
 
-const words = ({ results, check, asked, alone }) => verdict(results, check, asked, alone);
 function draw(answer) {
   shown = answer;
-  const { results } = answer, { headline, note, close, wrong, person } = words(answer);
+  const { results } = answer, { headline, note, close, wrong, person } = verdict(answer);
   if ($("answer").textContent !== headline) $("answer").textContent = headline;
   $("note").textContent = note;
   $("scores").classList.toggle("close", !!close);
@@ -290,10 +290,13 @@ async function updateLive() {
 
 /* ---------- Save and rate ---------- */
 let saving = 0, savedId = null;
-async function save(results, model_ms) {
+async function save(results, model_ms, ticket) {
   const run = ++saving;
   try {
-    const { id } = await api("/results", post({ results, model_ms }));
+    const { id: number, time, mark, got } = (await ticket) ?? {};
+    if (!number) return;
+    await new Promise((done) => setTimeout(done, Math.max(0, got + 700 - performance.now()))); // tickets need a moment to ripen
+    const { id } = await api("/results", post({ results, model_ms, ticket: { id: number, time, mark } }));
     if (run === saving) {
       savedId = id;
       $("rateText").textContent = "Did it get it right?";
@@ -325,12 +328,12 @@ $("find").onsubmit = async (e) => {
   try {
     const spot = await ask("find", { ...photoInput(), phrase }, (p) => ($("findNote").textContent = describe(p)));
     if (!spot || photo?.key !== key) return;
-    if (spot.seen) shine($("light"), spot);
+    const seen = spot.chance >= 0.5, sure = percent(Math.min(0.99, spot.chance));
+    if (seen) shine($("light"), spot);
     else lightsUp($("light"));
-    $("lights").hidden = !spot.seen;
-    $("findNote").textContent = spot.seen
-      ? `Best match for “${phrase}”: ${placeName(spot.x, spot.y)}. This is a rough area, not an outline.`
-      : `I can't see “${phrase}” clearly in this photo. Try other words.`;
+    $("lights").hidden = !seen;
+    $("findNote").textContent = !seen ? `I can't see “${phrase}” in this photo. Try other words.`
+      : `I found “${phrase}”: ${placeName(spot.x, spot.y)}. I'm about ${sure} sure it's there.`;
   } catch (error) {
     $("findNote").textContent = error.message;
   } finally { $("findGo").disabled = false; }
@@ -379,15 +382,13 @@ async function watch(mine) {
       if (!$("go").disabled) $("go").textContent = "Spot it";
       if (camera !== mine) return;
       $("error").textContent = "";
-      const mixed = answer.results.map(({ label, score }) => {
+      const present = new Set(answer.results.map((r) => r.label));
+      for (const label of smooth.keys()) if (!present.has(label)) smooth.delete(label);
+      draw({ ...answer, results: answer.results.map(({ label, score }) => {
         const value = smooth.has(label) ? 0.6 * smooth.get(label) + 0.4 * score : score;
         smooth.set(label, value);
         return { label, score: value };
-      });
-      const present = new Set(answer.results.map((r) => r.label));
-      for (const label of smooth.keys()) if (!present.has(label)) smooth.delete(label);
-      const total = mixed.reduce((sum, r) => sum + r.score, 0);
-      draw({ ...answer, results: mixed.map((r) => ({ ...r, score: r.score / total })).sort((a, b) => b.score - a.score) });
+      }).sort((a, b) => b.score - a.score) });
       $("agree").textContent = "";
       $("rate").hidden = $("share").hidden = true;
       $("live").hidden = false;
@@ -430,7 +431,7 @@ addEventListener("pagehide", stopCamera);
 
 /* ---------- Share ---------- */
 async function card() {
-  const blob = await makeCard($("photo"), words(shown), shown.results);
+  const blob = await makeCard($("photo"), verdict(shown), shown.results);
   return new File([blob], "spot-it-result.png", { type: "image/png" });
 }
 $("saveCard").onclick = async () => {
@@ -442,7 +443,7 @@ $("saveCard").onclick = async () => {
 };
 $("shareCard").hidden = !navigator.canShare?.({ files: [new File([""], "a.png", { type: "image/png" })] });
 $("shareCard").onclick = async () => {
-  try { await navigator.share({ files: [await card()], text: `${words(shown).headline}. Try it: ${location.origin}` }); }
+  try { await navigator.share({ files: [await card()], text: `${verdict(shown).headline}. Try it: ${location.origin}` }); }
   catch (error) { if (error.name !== "AbortError") $("error").textContent = "Sharing didn't work. Use Save as picture instead."; }
 };
 
