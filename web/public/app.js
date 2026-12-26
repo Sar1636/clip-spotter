@@ -120,7 +120,7 @@ function drawBackdrop(source) {
   $("ambient").getContext("2d").drawImage(source, 0, 0, 24, 16); // tiny, so stretching it blurs it
 }
 function stageSize(width, height) {
-  $("shot").style.setProperty("--ratio", width / height);
+  $("stage").style.setProperty("--ratio", width / height);
   for (const id of ["photo", "light"]) { $(id).width = width; $(id).height = height; }
   $("shot").hidden = false;
   $("drop").hidden = true;
@@ -173,7 +173,7 @@ for (const sample of SAMPLES) {
     $("phrase").value = sample.phrase;
     labels = [...sample.labels];
     labelsChanged();
-    if (ready && !$("go").disabled) spot(); // don't start a 160 MB download without being asked
+    if (ready && !$("go").disabled) spot(); // don't start a 90 MB download without being asked
     else $("go").focus({ preventScroll: true });
   });
   const image = new Image();

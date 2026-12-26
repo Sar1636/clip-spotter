@@ -126,8 +126,13 @@ footer { padding: 1rem .25rem max(2rem, env(safe-area-inset-bottom)); color: var
 @media (min-width: 52rem) and (min-height: 34rem) {
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-block: 1rem .75rem; }
   header p { font-size: 1rem; }
-  .stage { height: calc(100vh - 5.5rem); height: calc(100dvh - 5.5rem); min-height: 28rem; align-items: stretch; gap: 1rem; padding: 1rem; border-radius: 1.5rem; }
-  .left { display: grid; grid-template: minmax(0, 1fr) auto auto / auto minmax(0, 1fr); gap: .75rem 1rem; }
+  .stage { --most: calc(100vh - 7.5rem); gap: 1rem; padding: 1rem; border-radius: 1.5rem; }
+  /* As tall as the photo needs at full width (3:2 when empty) plus the controls, or less if the window is short. */
+  .left { --wide: calc((min(84rem, 100vw) - 4.5rem) * .574); --extras: 5.4rem;
+    height: min(var(--most), max(12rem, var(--wide) / max(1, var(--ratio, 1.5))) + var(--extras));
+    display: grid; grid-template: minmax(0, 1fr) auto auto / auto minmax(0, 1fr); gap: .75rem 1rem; }
+  .has-photo .left { --extras: 9.4rem; }
+  .left:has(#findNote:not(:empty)) { --extras: 11.6rem; }
   .frame { grid-column: 1 / -1; height: auto; min-height: 0; }
   .tools { align-content: center; }
   .samples { grid-area: 2 / 2; justify-self: end; display: flex; align-items: center; gap: .75rem; min-width: 0; }
@@ -138,8 +143,9 @@ footer { padding: 1rem .25rem max(2rem, env(safe-area-inset-bottom)); color: var
   .find { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .75rem; }
   .find label { margin: 0; }
   #findNote { grid-column: 1 / -1; }
-  .glass { padding: 1.1rem; overflow-y: auto; overscroll-behavior: contain; align-self: start; max-height: 100%; scrollbar-width: thin; }
+  .glass { padding: 1.1rem; overflow-y: auto; overscroll-behavior: contain; align-self: start; max-height: var(--most); scrollbar-width: thin; }
   #answer { font-size: 1.5rem; }
   #scores { gap: .6rem; }
 }
+@supports (height: 1dvh) { .stage { --most: calc(100dvh - 7.5rem) !important; } }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
