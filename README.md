@@ -65,7 +65,7 @@ and half of 1,900 [COCO](https://cocodataset.org) photos. [`eval/`](eval) has th
 | Says it can see a thing that is there | 89% of 200 |
 | Says it can see a thing that is not there | 10% of 800 |
 | Outline overlap with a hand-drawn outline (IoU) | median 0.69, mean 0.56 |
-| Outlines overlapping by more than half | 57% of 84, against 15% for the old soft light |
+| Outlines overlapping by more than half | 57% of 86, against 16% for the old soft light |
 
 ### People
 
@@ -205,7 +205,8 @@ curl -H "X-API-Key: YOUR_KEY" \
   judged with less certainty.
 - **Public totals are not proof.** The model runs in the visitor's browser, so a determined person could still
   submit made-up results, slowly. Accuracy should be read from the evaluation above, not from visitor ratings.
-- **Outlines can be wrong**, mostly for small, thin or partly hidden things.
+- **Outlines can be wrong**, mostly for small or partly hidden things. Asking for a part, such as "a nose", may
+  outline the whole cat.
 - **Test photos are not every photo.** Dark, blurred or unusual photos may do worse.
 - Older phones may not have enough memory to run the model.
 
