@@ -62,18 +62,22 @@ const jobs = {
 
     try {
       report({ stage: "outline" });
-      const { shapesAt, study } = await import("./outline.js");
+      const { dimmed, shapesAt, study } = await import("./outline.js");
       mine.studied ??= await study(bitmap);
       const shapes = [];
       for (const [x, y] of peaksOf(spot))
         for (const shape of await shapesAt(mine.studied, x, y))
-          shapes.push({ ...shape, margin: margin(await look(bitmap, cropFor(shape, width, height))) });
+          shapes.push({ ...shape, margin: margin(await look(dimmed(bitmap, shape.mask), cropFor(shape, width, height))) });
       const best = chooseShape(shapes, spot, width, height);
       if (best) return { ...spot, mask: best.mask, width, height, x: (best.box[0] + best.box[2] / 2) / width, y: (best.box[1] + best.box[3] / 2) / height };
     } catch (error) { console.warn("No outline:", error); } // the soft light still works
     return spot;
   },
 };
+
+// Clear out what earlier versions of the site kept: the damaged text model and a word list.
+caches.delete("spot-it").catch(() => {});
+caches.open("transformers-cache").then((c) => c.delete(self.location.origin + "/api/model/onnx/text_model_quantized.onnx")).catch(() => {});
 
 let queue = Promise.resolve(); // one job at a time
 onmessage = ({ data: { id, job, ...input } }) => {

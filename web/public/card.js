@@ -51,7 +51,7 @@ export async function makeCard(photo, { headline, note, wrong }, results) {
     pen.fillText(clip(pen, label, width - 90), left, y);
     pen.font = `600 24px ${FONT}`;
     pen.textAlign = "right";
-    pen.fillText(percent(score), left + width, y);
+    pen.fillText(percent(Math.min(0.99, score)), left + width, y);
     pen.textAlign = "left";
     for (const [length, colour] of [[1, "#2a3145"], [score, i ? "#8ea2d8" : "#ffd22e"]]) {
       pen.fillStyle = colour;

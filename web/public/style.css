@@ -97,6 +97,8 @@ dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem
 dt, figcaption, .axis { color: var(--soft); font-size: .9rem; }
 dd { margin: 0; font-size: clamp(1.25rem, 5vw, 2rem); font-weight: 700; letter-spacing: -.02em; }
 figure { margin: 0; }
+.fine { max-width: 60rem; margin: 0 0 1.25rem; color: var(--soft); }
+.fine strong { color: var(--ink); font-weight: 600; }
 .chart { display: flex; align-items: flex-end; gap: 4px; height: 7rem; margin-top: .75rem; border-bottom: 1px solid var(--line); }
 .chart i { flex: 1; background: var(--bar); border-radius: 4px 4px 0 0; }
 .axis { display: flex; justify-content: space-between; margin-top: .3rem; }

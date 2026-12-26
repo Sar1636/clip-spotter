@@ -1,8 +1,7 @@
 // Draw round the thing the spotlight found. SlimSAM (14 MB) takes a point and returns the shape under it.
-import { AutoProcessor, RawImage, SamModel, Tensor, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
+import { AutoProcessor, RawImage, SamModel, Tensor } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
 import "./clip.js"; // sets where the model files come from
 
-void env;
 let loading;
 const load = () => (loading ??= Promise.all([
   AutoProcessor.from_pretrained("outline"),
@@ -39,4 +38,14 @@ export async function shapesAt({ sizes, reshaped, seen, width, height }, x, y) {
     }
     return { mask, area: area / size, quality: iou_scores.data[n], box: [left, top, right - left + 1, bottom - top + 1] };
   }).filter((s) => s.area > 0.001 && s.area < 0.95);
+}
+
+/** The photo with everything outside a shape turned dark grey, to check the shape by itself. */
+export function dimmed(bitmap, mask) {
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height), pen = canvas.getContext("2d");
+  pen.drawImage(bitmap, 0, 0);
+  const picture = pen.getImageData(0, 0, bitmap.width, bitmap.height), { data } = picture;
+  for (let i = 0; i < mask.length; i++) if (!mask[i]) for (let c = i * 4; c < i * 4 + 3; c++) data[c] = data[c] * 0.15 + 110;
+  pen.putImageData(picture, 0, 0);
+  return canvas;
 }

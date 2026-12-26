@@ -78,7 +78,7 @@ test("the light lands on the best window", () => {
   assert.ok(findSpot(all, all.map(() => 0.5), 600, 400).chance < 0.1);
   const [first] = peaksOf(spot);
   assert.ok(Math.abs(first[0] - spot.x) < 0.02 && Math.abs(first[1] - spot.y) < 0.02);
-  const shape = (box, margin) => ({ mask: Uint8Array.from({ length: 24 }, (_, i) => +(i < 6)), box, quality: 0.9, margin });
+  const shape = (box, margin) => ({ mask: Uint8Array.from({ length: 24 }, (_, i) => +(i < 6)), box, area: 0.25, quality: 0.9, margin });
   assert.equal(chooseShape([shape([0, 0, 2, 2], 3), shape([1, 1, 2, 2], 8)], { light: new Float32Array(24), columns: 6, rows: 4 }, 6, 4).margin, 8);
   assert.deepEqual(cropFor({ box: [0, 0, 100, 50] }, 100, 60), [0, 0, 100, 58]);
 });

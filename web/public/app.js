@@ -264,7 +264,7 @@ function draw(answer) {
       bar.append(document.createElement("i"));
       li.append(name, document.createElement("b"), bar);
     }
-    li.querySelector("b").textContent = percent(score);
+    li.querySelector("b").textContent = percent(Math.min(0.99, score)); // never claim certainty
     li.querySelector("i").style.width = score * 100 + "%";
     return li;
   }));

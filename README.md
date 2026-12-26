@@ -12,10 +12,10 @@ like a goat. It looks more like a cat." Or give it several labels to compare. No
 
 - **Private by design.** Inference happens on the visitor's device. The photo is never uploaded.
 - **No model server.** Compressed CLIP ViT-B/32 runs in WebAssembly on a background thread.
-- **Spotlight.** Type a phrase such as "a spoon" and the photo dims around the best matching area.
+- **Spotlight.** Type a phrase such as "a spoon" and it draws round the best match and dims the rest.
 - **Live labels.** Photo and text embeddings are cached, so scores update as labels change.
-- **Checks a guess.** One label is judged on its own against 326 everyday things, not just ranked.
-- **Honest uncertainty.** It can say no, not sure or too close to call.
+- **Checks a guess.** Each label gets its own chance of being right, judged against 1,846 everyday things.
+- **Honest uncertainty.** It can say no, not sure or too close to call, and its confidence has been measured.
 - **Feedback loop.** Scores and user ratings are stored in PostgreSQL and summarised on the dashboard.
 - **Continuous deployment.** Every push is tested, and every push to `main` goes live.
 - **Runs on free plans.** Cloudflare Workers, Neon and GitHub Actions.
@@ -24,55 +24,67 @@ like a goat. It looks more like a cat." Or give it several labels to compare. No
 
 | Feature | How it works |
 |---|---|
-| Spotlight | Scores about 40 overlapping crops against the phrase, minus neutral phrases, and builds a light map |
+| Spotlight | Scores overlapping crops against the phrase, then SlimSAM outlines the best match |
 | Live label playground | Reuses the photo's embedding, so only new label text is processed |
-| Guess checker | Compares the label with 326 everyday things, using categories so "an animal" is right for a cat |
-| Too close to call | Shown when the top two labels are within 10 percentage points |
+| Guess checker | Compares the label with 1,846 things, using WordNet so "an animal" is right for a cat |
+| Too close to call | Shown when two unrelated labels both fit, within 10 percentage points |
 | Guess first | Visitors choose an answer before the model's result is revealed |
 | Live camera | Scores camera frames continuously. Frames are not stored or sent |
 | Result card | Draws a 1200 x 630 image on the device to save or share |
 | Sample photos | Three openly licensed photos for a quick try |
 
-## Example
-
-A photo of a blue and red betta fish, compared with five labels:
-
-| Label | Score |
-|---|---|
-| a betta fish | 52.3% |
-| a goldfish | 44.4% |
-| a parrot | 2.3% |
-| a flower | 0.7% |
-| something else | 0.3% |
-
-The model is sure it is a fish (96.7% across both fish labels) but only just prefers the right one.
-Scores are relative to the labels supplied, so the choice of labels matters as much as the photo.
-
 ## Evaluation
 
-The guess checker was tested on 81 photos from
-[ImageNet sample images](https://github.com/EliSchwartz/imagenet-sample-images), one per class. Cut-offs
-were chosen on 41 photos. These are the results on the other 40:
+Tested with the site's own code in a real browser, on photos the settings were not tuned on:
+half of 1,000 [ImageNet samples](https://github.com/EliSchwartz/imagenet-sample-images) (one per class)
+and half of 1,900 [COCO](https://cocodataset.org) photos. [`eval/`](eval) has the scripts, and
+**Actions > Evaluate** reruns everything.
 
-| Label given | Yes | Not sure | No | Total |
-|---|---|---|---|---|
-| Correct ("a cat" for a cat) | 59 | 6 | 0 | 65 |
-| Similar but wrong ("a dog" for a wolf) | 3 | 14 | 64 | 81 |
-| Clearly wrong ("a bus" for a cat) | 0 | 1 | 159 | 160 |
+### Checking a guess
 
-This is a small test. Categories and synonyms were written by hand and refined after seeing results from
-all 81 photos, so expect somewhat lower numbers on new photos.
+| Guess | Photos from | Yes | Not sure | No | Not judged (person) | Total |
+|---|---|---|---|---|---|---|
+| Right ("a cat" for a cat) | ImageNet | 85% | 9% | 2% | 3% | 472 |
+| | COCO | 71% | 18% | 6% | 4% | 293 |
+| Right but broader ("an animal") | ImageNet | 89% | 6% | 1% | 4% | 939 |
+| | COCO | 72% | 19% | 4% | 4% | 293 |
+| Similar but wrong ("a wolf" for a dog) | ImageNet | 12% | 26% | 58% | 3% | 803 |
+| | COCO | 7% | 33% | 58% | 2% | 191 |
+| Clearly wrong ("a bus" for a cat) | ImageNet | 0.2% | 4% | 88% | 8% | 1,416 |
+| | COCO | 0.7% | 11% | 85% | 3% | 583 |
 
-**People.** CLIP can make offensive mistakes about people, so the app does not rate them. When it detects a
-person it says so, and only checks everyday objects such as clothing. It recognised people in 15 of 18 test
-photos and wrongly saw a person in 1 of 81 others.
+- **Confidence.** Guesses it scored over 90% were right 98% of the time (1,453 guesses). In the middle it is
+  rougher and leans optimistic: of guesses scored 60 to 70%, 47% were right in this test.
+- **Suggestions.** When it rejected a clearly wrong guess, what it offered instead was right, or a broader or
+  narrower word for the right thing, 64% of the time (961 of 1,498).
+
+### Spotlight
+
+| Measure (COCO) | Result |
+|---|---|
+| Says it can see a thing that is there | 89% of 200 |
+| Says it can see a thing that is not there | 10% of 800 |
+| Outline overlap with a hand-drawn outline (IoU) | median 0.69, mean 0.56 |
+| Outlines overlapping by more than half | 57% of 86, against 16% for the old soft light |
+
+### People
+
+CLIP can make offensive mistakes about people, so the app does not rate them. When it detects a person it says
+so, and only checks everyday objects such as clothing. The detector found a person in 96% of COCO photos where
+people fill more than 15% of the frame, and wrongly saw one in 2.8% of photos without people.
+
+### Why the word list ships as numbers
+
+The 8-bit text half of CLIP turned out to be badly damaged by compression: naming ImageNet photos fell from
+59% to 33%. The word list is now worked out in advance with the uncompressed text half and shipped as a 1 MB
+file. A better compressed text half (58%) is downloaded only for words that are not on the list.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     subgraph Browser
-        UI[Dashboard] -->|photo and labels| M[CLIP in a Web Worker]
+        UI[Dashboard] -->|photo and labels| M[CLIP and SlimSAM in a Web Worker]
         M -->|scores| UI
     end
     HF[Hugging Face] -->|model files| W[Cloudflare Worker]
@@ -85,15 +97,15 @@ flowchart LR
 | Component | Location | Responsibility |
 |---|---|---|
 | Dashboard | `web/public/index.html`, `app.js`, `style.css` | Photo, camera and label input, results, ratings and totals |
-| Model | `web/public/model.js` | Load CLIP and create embeddings on a background thread |
-| Scoring | `web/public/maths.js` | Guess checker, softmax, light map and headlines |
-| Everyday things | `web/public/things.js` | The 326 things, categories and synonyms |
+| Model | `web/public/model.js`, `clip.js`, `outline.js` | Run CLIP and SlimSAM on a background thread |
+| Scoring | `web/public/maths.js`, `shapes.js` | Guess checker, chances, light map, choice of outline and headlines |
+| Word list | `web/public/words.js`, `words.bin`, `family.js` | 1,846 things, how they relate, and their embeddings. Built by `tools/` |
+| People detector | `web/public/person.bin` | A small classifier on top of CLIP |
 | Visuals | `web/public/spotlight.js`, `card.js` | Spotlight animation and result card |
-| Worker | `web/worker.js` | Load the text and image halves separately | Labels can change without rerunning the photo | Two model files instead of one |
-| Serve model files, validate results, query the database |
+| Worker | `web/worker.js` | Serve model files, sign tickets, validate results, query the database |
 | Database | `api/schema.sql` | One table of predictions and ratings |
 | Python API | `api/` | Optional FastAPI service with the full model |
-| CI | `.github/workflows/test.yml` | Test the Worker and API against PostgreSQL |
+| CI | `.github/workflows/` | Test the Worker and API against PostgreSQL, and rerun the evaluation on request |
 
 **Stack:** JavaScript, Transformers.js, ONNX Runtime Web, Cloudflare Workers, Neon PostgreSQL,
 Python, FastAPI, PyTorch, GitHub Actions.
@@ -102,8 +114,10 @@ Python, FastAPI, PyTorch, GitHub Actions.
 
 | Decision | Reason | Trade-off |
 |---|---|---|
-| Run the model in the browser | No server cost, and photos stay private | The first visit downloads about 160 MB |
-| Use 8-bit weights | 154 MB instead of 606 MB | Scores can differ slightly from the full model |
+| Run the model in the browser | No server cost, and photos stay private | The first visit downloads about 90 MB |
+| Compress the image half to 8 bits | 89 MB, and as accurate as the other compressed versions tested | Slightly different numbers from the original |
+| Ship the word list as numbers | Uncompressed accuracy without the download | Changing the list means rebuilding `words.bin` |
+| Load the outline model on first use | Most visits never need it | The first spotlight takes longer |
 | Serve model files through the Worker | Direct browser requests to Hugging Face were blocked by CORS | Model downloads count as Worker requests |
 | Pin the model to one commit | The same model for every visitor | Upgrades are manual |
 | Query Neon from the Worker | The database password never reaches the browser | Results depend on the database being awake |
@@ -113,6 +127,10 @@ Python, FastAPI, PyTorch, GitHub Actions.
 - The database connection string is an encrypted Worker secret and is not in this repository.
 - The Worker accepts posts from the dashboard's own origin only, limits their size and validates every field.
 - SQL queries are parameterised, and requests are rate limited per visitor.
+- Each saved result needs a signed ticket that works once, for one visitor, within an hour. A visitor can save
+  60 results a day, and only their first 10 ratings a day count.
+- To apply those limits, results carry a scrambled code for the visitor that changes every day. The network
+  address itself is not stored.
 - Labels, scores and ratings are stored. Photos are not. Labels are never shown to other visitors.
 
 ## Run locally
@@ -142,6 +160,7 @@ TEST_DATABASE_URL=postgresql://postgres:test@localhost:5432/postgres npm test
 ## Deploy your own
 
 1. **Neon:** create a project and run `api/schema.sql` in the SQL Editor. Copy the connection string.
+   The file is safe to run again on an existing table, which is how to update an older one.
 2. **Cloudflare:** in **Workers & Pages**, import the repository. Set the name to `spot-it`, the path to
    `web` and the deploy command to `npx wrangler deploy`. Leave the build command empty.
 3. **Secret:** in the Worker's **Settings**, add the runtime variable `DATABASE_URL` and tick **Secret**.
@@ -181,25 +200,31 @@ curl -H "X-API-Key: YOUR_KEY" \
 
 ## Limitations
 
-- Scores rank the supplied labels against each other. They are not calibrated probabilities.
-- The guess checker has only been tested on 81 photos. The dashboard's accuracy figure comes from user ratings.
-- It can only suggest things on its list of 326.
-- Results are submitted by the browser, so the public totals can be manipulated.
-- The Spotlight shows a rough area, not an outline. Its "seen" threshold was set on 15 phrases across
-  three photos, so it will sometimes be wrong.
+- **It makes mistakes.** Look-alikes are the hardest: about 1 in 9 similar but wrong guesses is accepted.
+- **Suggestions come from 1,846 things.** Visitors can type anything, but words that are not on the list are
+  judged with less certainty.
+- **Public totals are not proof.** The model runs in the visitor's browser, so a determined person could still
+  submit made-up results, slowly. Accuracy should be read from the evaluation above, not from visitor ratings.
+- **Outlines can be wrong**, mostly for small or partly hidden things. Asking for a part, such as "a nose", may
+  outline the whole cat.
+- **Test photos are not every photo.** Dark, blurred or unusual photos may do worse.
 - Older phones may not have enough memory to run the model.
-- Not suitable for identifying people or for decisions that affect them.
+
+**Intended use.** This is a demonstration. It does not identify people, by design, and must not be used for
+decisions that affect them.
 
 ## Roadmap
 
-- Evaluate on a larger public dataset, including easily confused classes
-- Compare 8-bit and full-precision scores
+- A larger image model, for telling look-alikes apart
 - Search a personal photo library by text
 
 ## Acknowledgements
 
 - [CLIP](https://github.com/openai/CLIP) by OpenAI
 - [Browser-ready CLIP weights](https://huggingface.co/Xenova/clip-vit-base-patch32) by Xenova
+- [SlimSAM](https://github.com/czg1225/SlimSAM) (Apache 2.0), [browser-ready weights](https://huggingface.co/Xenova/slimsam-77-uniform) by Xenova
+- [WordNet 3.1](https://wordnet.princeton.edu) by Princeton University, for how words relate ([licence](web/public/licences.txt))
+- [ImageNet samples](https://github.com/EliSchwartz/imagenet-sample-images) and [COCO](https://cocodataset.org), used for testing only
 - [Transformers.js](https://github.com/huggingface/transformers.js) by Hugging Face
 
 ## Sample photos

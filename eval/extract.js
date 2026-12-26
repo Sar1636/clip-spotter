@@ -1,7 +1,6 @@
-// Runs in the browser: turn every test photo and word into CLIP's numbers with the site's own code.
-import { load, look, middle, readTexts } from "/clip.js";
-import { NEUTRAL, PERSON, windowsFor } from "/maths.js";
-import { NAMES, THINGS } from "/words.js";
+// Runs in the browser: turn every test photo into CLIP's numbers with the site's own code.
+import { loadEyes, look, middle } from "/clip.js";
+import { windowsFor } from "/maths.js";
 
 const save = (name, data) => fetch("/save/" + name, { method: "POST", body: data });
 const small = (v) => Int8Array.from(v, (x) => Math.max(-127, Math.min(127, Math.round(x * 400)))); // no value is above 0.3 in practice, except two
@@ -10,27 +9,10 @@ const lane = +new URLSearchParams(location.search).get("lane"), lanes = +new URL
 const mine = (list) => list.map((item, i) => [item, i]).filter(([, i]) => i % lanes === lane);
 
 async function run() {
-  await load();
-  if (lane === 0) {
-    const phrases = [...NEUTRAL, ...PERSON, "a man wearing sunglasses", "a sports player", "a person's body", "a crowd", "a portrait of a person", "a person from behind",
-      "a texture", "a blurry photo", "an object", "a scene", "nothing in particular", "a random photo"];
-    const numbers = await readTexts([...new Set(phrases)]);
-    await save("extra.json", JSON.stringify([...new Set(phrases)].map((t, i) => [t, [...numbers[i]]])));
-  }
-  if (new URLSearchParams(location.search).has("words")) return;
+  await loadEyes();
   const photos = await (await fetch("/data/photos.json")).json();
   const log = (text) => console.log(`lane ${lane}: ${text}`);
 
-  const everyName = [...new Set(NAMES.flatMap((n) => n.split("|")).filter(Boolean))];
-  for (const [name, list] of [["things", THINGS], ["names", everyName]]) {
-    const out = [], ids = [];
-    for (const [text, i] of mine(list)) { ids.push(i); out.push((await readTexts([text]))[0]); }
-    const all = new Float32Array(out.length * 512);
-    out.forEach((v, i) => all.set(v, i * 512));
-    await save(`${name}-${lane}.bin`, all);
-    await save(`${name}-${lane}.json`, JSON.stringify(ids));
-    log(name);
-  }
   for (const [name, folder] of [["imagenet", "imagenet/"], ["coco", "coco/"]]) {
     const out = [], ids = [];
     for (const [photo, i] of mine(photos[name])) {

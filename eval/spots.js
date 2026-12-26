@@ -1,8 +1,8 @@
 // Measure the spotlight on COCO photos that have hand-drawn outlines: every shape it could choose.
 import { loadEyes, loadWords, look } from "/clip.js";
 import { dot, findSpot, windowsFor } from "/maths.js";
-import { shapesAt, study } from "/outline.js";
-import { peaksOf } from "/shapes.js";
+import { dimmed, shapesAt, study } from "/outline.js";
+import { cropFor, glowIn, peaksOf } from "/shapes.js";
 import { relatives } from "/family.js";
 
 const query = new URLSearchParams(location.search), lane = +query.get("lane"), lanes = +query.get("lanes"), limit = +query.get("limit");
@@ -28,23 +28,15 @@ async function run() {
 
     const start = performance.now(), studied = await study(bitmap), studyTime = performance.now() - start, shapes = [];
     const peaks = peaksOf(spot);
-    for (const [k, [x, y, light]] of peaks.entries())
+    for (const [k, [x, y]] of peaks.entries())
       for (const { mask, area, quality, box } of await shapesAt(studied, x, y)) {
-        let hit = 0, all = 0, glow = 0;
-        for (let i = 0; i < mask.length; i++) { const t = truth[i * 4 + 3] > 127; hit += t && mask[i]; all += t || mask[i]; if (mask[i]) glow += spot.light[cellOf(i)]; }
-        const pad = 0.08 * Math.max(box[2], box[3]), bx = Math.max(0, box[0] - pad), by = Math.max(0, box[1] - pad);
-        const cut = [bx, by, Math.min(width, box[0] + box[2] + pad) - bx, Math.min(height, box[1] + box[3] + pad) - by];
-        const plain = margin(await look(bitmap, cut));
-        const pen = new OffscreenCanvas(width, height).getContext("2d");
-        pen.drawImage(bitmap, 0, 0);
-        const px = pen.getImageData(0, 0, width, height);
-        for (let i = 0; i < mask.length; i++) if (!mask[i]) for (let c = 0; c < 3; c++) px.data[i * 4 + c] = px.data[i * 4 + c] * 0.15 + 110;
-        pen.putImageData(px, 0, 0);
-        const alone = margin(await look(pen.canvas, cut));
-        shapes.push([k, +light.toFixed(2), +area.toFixed(4), +quality.toFixed(3), +(hit / all).toFixed(3), +(glow / (area * mask.length)).toFixed(3), +plain.toFixed(2), +alone.toFixed(2)]);
+        let hit = 0, all = 0;
+        for (let i = 0; i < mask.length; i++) { const t = truth[i * 4 + 3] > 127; hit += t && mask[i]; all += t || mask[i]; }
+        const alone = margin(await look(dimmed(bitmap, mask), cropFor({ box }, width, height)));
+        shapes.push({ spot: k, area, quality, glow: glowIn({ mask }, spot, width, height), margin: alone, overlap: hit / all });
       }
     const at = Math.floor(spot.y * height) * width + Math.floor(spot.x * width), [bx, by, bw, bh] = target.box;
-    out.push({ n, name: target.name, area: target.area / (width * height), chance: spot.chance, onShape: truth[at * 4 + 3] > 127, inBox: spot.x * width >= bx && spot.x * width <= bx + bw && spot.y * height >= by && spot.y * height <= by + bh, light: both / either, ms: Math.round(studyTime), shapes });
+    out.push({ n, name: target.name, area: target.area / (width * height), best: Math.max(...margins), chance: spot.chance, onShape: truth[at * 4 + 3] > 127, inBox: spot.x * width >= bx && spot.x * width <= bx + bw && spot.y * height >= by && spot.y * height <= by + bh, light: both / either, ms: Math.round(studyTime), shapes });
     bitmap.close();
   }
   await save(`shapes-${lane}.json`, JSON.stringify(out));

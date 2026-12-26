@@ -96,7 +96,7 @@ for (const [other, name] of Object.entries(SAME)) { const at = where.get(name); 
 const out = `// Made by tools/build-words.mjs. Don't edit by hand.
 // THINGS: what the app can suggest, with each one's place in the graph.
 // NAMES and ABOVE: for each entry, its names and the entries directly above it.
-// Relations are from WordNet 3.1, Copyright 2006 Princeton University (see README).
+// Relations are from WordNet 3.1, Copyright 2011 Princeton University (see licences.txt).
 export const THINGS = ${JSON.stringify(things.map((t) => t[0]))};
 export const PLACE = ${JSON.stringify(things.map((t) => t[1]))};
 export const NAMES = ${JSON.stringify(names.map((s) => [...s].join("|")))};

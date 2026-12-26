@@ -38,7 +38,7 @@ const sigmoid = (x) => 1 / (1 + Math.exp(-x));
  * COCO) and checked on the other half: see eval/ and the README. Right and wrong guesses were
  * weighted equally, so a chance of 50% means "no idea".
  */
-const FIT = { known: [0.668, -0.016, 3.078], unknown: [0.646, -0.02, 3.529], spot: [0.843, -4.452] };
+const FIT = { known: [0.676, -0.017, 3.128], unknown: [0.654, -0.027, 3.611], spot: [0.843, -4.452] };
 export const SURE = 0.75, DOUBT = 0.25;
 export const chanceOf = ({ known, gap, margin }) => {
   const [g, m, start] = known ? FIT.known : FIT.unknown;
